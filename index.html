@@ -1,0 +1,576 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Money Rain</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #050604; cursor: none; }
+  canvas { display: block; width: 100vw; height: 100vh; transition: opacity 1.5s; }
+  #stats { position: fixed; right: 20px; bottom: 16px; font: 12px ui-monospace, monospace; color: #b9b58f; }
+  body.awake { cursor: crosshair; }
+  #ui { position: fixed; right: 24px; top: 24px; width: 320px; display: flex; flex-direction: column; align-items: flex-end; gap: 12px; font: 15px/1.4 system-ui, sans-serif; color: #ece6cf; accent-color: #d9a93f; }
+  #ui button { font: inherit; color: inherit; background: #171a13; border: 1px solid #4b4d3c; border-radius: 8px; padding: 8px 14px; cursor: pointer; }
+  #ui button:hover { border-color: #d9a93f; } #ui :focus-visible { outline: 2px solid #d9a93f; outline-offset: 2px; }
+  #gear { opacity: 0; pointer-events: none; transition: opacity .3s; } .awake #gear, #gear:focus-visible { opacity: 1; pointer-events: auto; }
+  kbd { font: 12px ui-monospace, monospace; margin-left: 6px; color: #b8ae88; }
+  #panel { box-sizing: border-box; width: 100%; max-height: calc(100vh - 110px); overflow: auto; padding: 20px; background: rgba(16, 18, 13, .94); border: 1px solid #3b3d2f; border-radius: 12px; } #panel[hidden] { display: none; }
+  #ui [lang] { overflow-wrap: anywhere; } #panel h2:first-child { margin-top: 0; }
+  #language { display: grid; gap: 6px; margin: 20px 0 0; } #ui select { font: inherit; color: inherit; background: #171a13; border: 1px solid #4b4d3c; border-radius: 8px; padding: 8px 10px; width: 100%; }
+  #legal { margin: 14px 0 0; font-size: 13px; color: #b8ae88; } .nogl { margin: 0; height: 100%; display: grid; place-items: center; text-align: center; padding: 0 10vw; box-sizing: border-box; font: 18px/1.5 system-ui, sans-serif; color: #d8cfa0; }
+  #money i.badge { background-size: cover; background-position: center; width: 26px; height: 26px; margin: -4px 4px; border-radius: 50%; }
+  #scenes { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-bottom: 18px; } #ui #scenes button { padding: 8px 4px; font-size: 14px; } #ui #scenes [aria-pressed="true"] { border-color: #d9a93f; background: #3a3015; }
+  #mode { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 18px; } #ui #mode [aria-pressed="true"] { border-color: #d9a93f; background: #3a3015; }
+  #controls label { display: grid; grid-template-columns: 1fr auto; margin-bottom: 12px; } #controls input { grid-column: 1 / 3; width: 100%; margin: 6px 0 0; } output { color: #b8ae88; font-variant-numeric: tabular-nums; }
+  #panel h2 { font-size: 15px; font-weight: 600; margin: 20px 0 8px; } #money label { display: flex; align-items: center; gap: 10px; padding: 4px 0; cursor: pointer; }
+  #money i { font: bold 13px serif; width: 34px; height: 18px; display: grid; place-items: center; border-radius: 3px; color: #fff; }
+  #panel footer { display: flex; justify-content: space-between; margin-top: 18px; }
+</style>
+<script>
+window.__errs = [];
+["error", "warn"].forEach(function (k) {
+  var o = console[k].bind(console);
+  console[k] = function () { window.__errs.length < 50 && window.__errs.push(k + ": " + Array.from(arguments).map(String).join(" ").slice(0, 600)); o.apply(null, arguments); };
+});
+addEventListener("error", function (e) { window.__errs.push("uncaught: " + (e.message || e)); });
+</script>
+</head>
+<body>
+<div id="stats" hidden></div>
+<div id="ui">
+  <button id="gear" type="button" aria-expanded="false" aria-controls="panel"><span data-t="settings"></span> <kbd>S</kbd></button>
+  <section id="panel" data-label="panel" hidden>
+    <div id="mode" role="group" data-label="mode"><button type="button" data-mode="rain" data-t="rain"></button><button type="button" data-mode="tornado"><span data-t="tornado"></span> <kbd>T</kbd></button></div>
+    <h2 data-t="scene"></h2>
+    <div id="scenes" role="group" data-label="scene"></div>
+    <div id="controls"></div>
+    <div id="currencies"><h2 data-t="currencies"></h2>
+    <div id="money"></div></div>
+    <label id="language"><span data-t="language"></span><select id="lang"></select></label>
+    <p id="legal" data-t="legal" hidden></p>
+    <footer><button id="reset" type="button" data-t="reset"></button><button id="done" type="button" data-t="done"></button></footer>
+  </section>
+</div>
+<script src="three.min.js"></script>
+<script src="scans.js"></script>
+<script src="lang.js"></script>
+<script src="coins.js"></script>
+<script>
+"use strict";
+/* MONEY: notes flutter down onto a mountain of cash and gold.
+   Notes: a closed-form function of time in the vertex shader. Coins: rigid bodies on the CPU (coins.js).
+   URL: ?seed=N  ?count=N (falling notes)  ?stats  ?t=SECONDS (frozen frame)  ?scale=0.5
+   Keys: S settings, F fullscreen, Space pause. Click or B: throw a coin bomb (a gold coin), hold to keep throwing, click a bomb to set it off.
+   N: next background (scenes.js).   ?debug: handles for testing.
+   T: tornado or rain (tornado.js); the tornado follows the mouse.
+   V: volcano on or off (off by default). When on, a pile left alone grows into a volcano of money and erupts. */
+const Q = new URLSearchParams(location.search);
+const num = (k, d, lo = 0, hi = 1e6) => { const v = parseFloat(Q.get(k)); return Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : d; };
+const SEED = num("seed", Date.now() & 0xffff);
+const FALLING = Math.max(20, Math.min(4000, num("count", 700)));
+const FROZEN = Q.has("t");
+const LIMITS = { pile: [.4, 1.8], falling: [.2, 2.5], gold: [0, 2.5], eruptions: [0, 2.5], bits: [0, 2], speed: [.3, 2], bright: [.4, 1.6], care: [0, 1], blur: [0, 1], dist: [.6, 1.5] };
+const CHOICES = { mode: ["rain", "tornado"], scene: ["studio", "cat", "deluxe", "aurora", "sunset", "space", "ocean", "city", "blossom"], lang: ["auto", ...Object.keys(LANGS)] };
+const DEFAULTS = { lang: "auto", mode: "rain", scene: "studio", pile: 1, falling: 1, gold: 1, eruptions: 0, care: 1, blur: .2, dist: 1, bits: 1, speed: 1, bright: 1, off: [] };
+// Saved settings are not trusted: only known keys, of the right kind and within the slider's range, are taken over.
+function tidy(raw) { const o = raw && typeof raw === "object" ? raw : {}, c = { ...DEFAULTS, off: [] };
+  for (const k in LIMITS) if (typeof o[k] === "number" && Number.isFinite(o[k])) c[k] = Math.max(LIMITS[k][0], Math.min(LIMITS[k][1], o[k]));
+  for (const k in CHOICES) if (CHOICES[k].includes(o[k])) c[k] = o[k];
+  if (Array.isArray(o.off)) c.off = [...new Set(o.off.filter(k => typeof k === "string"))].slice(0, 40); return c; }
+let saved = null; try { saved = JSON.parse(localStorage.getItem("money")); } catch (e) { /* storage blocked or damaged: defaults */ }
+const CFG = tidy(saved); useLang(CFG.lang);
+const GPU = (() => { const g = document.createElement("canvas").getContext("webgl2"); if (!g) return null; const max = g.getParameter(g.MAX_TEXTURE_SIZE), x = g.getExtension("WEBGL_lose_context"); if (x) x.loseContext(); return { max }; })();
+if (!GPU) {      // say so instead of a black page
+  const p = document.createElement("p"); p.className = "nogl"; p.textContent = T("nogl"); p.dir = RTL.includes(langNow) ? "rtl" : "ltr"; document.body.style.cursor = "auto"; document.body.replaceChildren(p);
+  throw new Error("WebGL2 unavailable");
+}
+function mulberry32(a) {
+  return () => { a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+}
+let rnd = mulberry32((SEED * 2654435761) | 0);
+const TAU = Math.PI * 2;
+
+// ===================================================================== 1. BANKNOTE ARTWORK
+// The pictures of the notes are packed in by build.py; catnotes/ draws them.
+const SW = 1024, SH = 464, GUT = 16, COLS = 2;
+// Only notes whose picture build.py packed exist; the published page has only our own artwork (ours, cat, lux).
+const NOTES = [
+  { id: "w-usd", code: "USD", n: "88", sym: "$", paper: "#f2efe2", mid: "#2f8f86", scan: "worldusd", asp: 2.098, ours: 1 },
+  { id: "w-eur", code: "EUR", n: "58", sym: "", paper: "#f2efe2", mid: "#e0a020", scan: "worldeur", asp: 2.098, ours: 1 },
+  { id: "w-gbp", code: "GBP", n: "38", sym: "£", paper: "#f2efe2", mid: "#5b7fae", scan: "worldgbp", asp: 2.098, ours: 1 },
+  { id: "w-jpy", code: "JPY", n: "8800", sym: "¥", paper: "#f2efe2", mid: "#d65a4a", scan: "worldjpy", asp: 2.098, ours: 1 },
+  { id: "w-cny", code: "CNY", n: "168", sym: "¥", paper: "#f2efe2", mid: "#3f9a5c", scan: "worldcny", asp: 2.098, ours: 1 },
+  { id: "w-chf", code: "CHF", n: "28", sym: "Fr", paper: "#f2efe2", mid: "#7c869c", scan: "worldchf", asp: 2.098, ours: 1 },
+  { id: "w-cad", code: "CAD", n: "18", sym: "$", paper: "#f2efe2", mid: "#3f86ae", scan: "worldcad", asp: 2.098, ours: 1 },
+  { id: "w-aud", code: "AUD", n: "68", sym: "$", paper: "#f2efe2", mid: "#d4703a", scan: "worldaud", asp: 2.098, ours: 1 },
+  { id: "w-inr", code: "INR", n: "888", sym: "₹", paper: "#f2efe2", mid: "#c04a9a", scan: "worldinr", asp: 2.098, ours: 1 },
+  { id: "w-krw", code: "KRW", n: "88000", sym: "₩", paper: "#f2efe2", mid: "#6a78cc", scan: "worldkrw", asp: 2.098, ours: 1 },
+  { id: "w-brl", code: "BRL", n: "78", sym: "R$", paper: "#f2efe2", mid: "#1fa38a", scan: "worldbrl", asp: 2.098, ours: 1 },
+  { id: "w-mxn", code: "MXN", n: "188", sym: "$", paper: "#f2efe2", mid: "#d8488a", scan: "worldmxn", asp: 2.098, ours: 1 },
+  { id: "w-zar", code: "ZAR", n: "118", sym: "R", paper: "#f2efe2", mid: "#cc5a2a", scan: "worldzar", asp: 2.098, ours: 1 },
+  { id: "w-sek", code: "SEK", n: "138", sym: "kr", paper: "#f2efe2", mid: "#35a08c", scan: "worldsek", asp: 2.098, ours: 1 },
+  { id: "usd", code: "USD", n: "100", sym: "$", word: "DOLLARS", ink: "#1d3f2c", mid: "#4f7d59", paper: "#dfe5c9", tint: "#a9c39a", scan: "usd100", asp: 2.333 },
+  { id: "usd", code: "USD", n: "1", sym: "$", word: "DOLLAR", ink: "#1d3f2c", mid: "#4f7d59", paper: "#dfe5c9", tint: "#a9c39a", scan: "usd1", asp: 2.333 },
+  { id: "usd", code: "USD", n: "5", sym: "$", word: "DOLLARS", ink: "#1d3f2c", mid: "#4f7d59", paper: "#dfe5c9", tint: "#a9c39a", scan: "usd5", asp: 2.333 },
+  { id: "usd", code: "USD", n: "10", sym: "$", word: "DOLLARS", ink: "#1d3f2c", mid: "#4f7d59", paper: "#dfe5c9", tint: "#a9c39a", scan: "usd10", asp: 2.333 },
+  { id: "usd", code: "USD", n: "20", sym: "$", word: "DOLLARS", ink: "#1d3f2c", mid: "#4f7d59", paper: "#dfe5c9", tint: "#a9c39a", scan: "usd20", asp: 2.333 },
+  { id: "usd", code: "USD", n: "50", sym: "$", word: "DOLLARS", ink: "#1d3f2c", mid: "#4f7d59", paper: "#dfe5c9", tint: "#a9c39a", scan: "usd50", asp: 2.333 },
+  { id: "eur", code: "EUR", n: "5", sym: "€", paper: "#e4e0dc", mid: "#b86f2c", scan: "eur5", asp: 1.932 },
+  { id: "eur", code: "EUR", n: "10", sym: "€", paper: "#e4e0dc", mid: "#b86f2c", scan: "eur10", asp: 1.895 },
+  { id: "eur", code: "EUR", n: "20", sym: "€", paper: "#e4e0dc", mid: "#b86f2c", scan: "eur20", asp: 1.848 },
+  { id: "eur", code: "EUR", n: "50", sym: "€", paper: "#e4e0dc", mid: "#b86f2c", scan: "eur50", asp: 1.821 },
+  { id: "eur", code: "EUR", n: "100", sym: "€", paper: "#e4e0dc", mid: "#b86f2c", scan: "eur100", asp: 1.797 },
+  { id: "gbp", code: "GBP", n: "20", sym: "£", paper: "#f4f3f4", mid: "#7a5fa3", scan: "gbp20", asp: 1.904, stiff: 1 },
+  { id: "gbp", code: "GBP", n: "5", sym: "£", paper: "#f4f3f4", mid: "#7a5fa3", scan: "gbp5", asp: 1.923, stiff: 1 },
+  { id: "gbp", code: "GBP", n: "10", sym: "£", paper: "#f4f3f4", mid: "#7a5fa3", scan: "gbp10", asp: 1.913, stiff: 1 },
+  { id: "gbp", code: "GBP", n: "50", sym: "£", paper: "#f4f3f4", mid: "#7a5fa3", scan: "gbp50", asp: 1.896, stiff: 1 },
+  { id: "cat", n: "8", sym: "福", paper: "#f2efe2", mid: "#b8201c", scan: "cat8", asp: 2.098 },
+  { id: "cat", n: "88", sym: "福", paper: "#f2efe2", mid: "#b8201c", scan: "cat88", asp: 2.098 },
+  { id: "cat", n: "168", sym: "福", paper: "#f2efe2", mid: "#b8201c", scan: "cat168", asp: 2.098 },
+  { id: "cat", n: "888", sym: "福", paper: "#f2efe2", mid: "#b8201c", scan: "cat888", asp: 2.098 },
+  { id: "cat", n: "8888", sym: "福", paper: "#f2efe2", mid: "#b8201c", scan: "cat8888", asp: 2.098 },
+  { id: "lux", n: "88888", sym: "福", paper: "#d9a437", mid: "#d9a437", scan: "cat88888", asp: 2.098 },
+].filter(d => Object.hasOwn(SCANS, d.scan));
+const ROWS = NOTES.length, AW = COLS * (SW + GUT * 2), AH = ROWS * (SH + GUT * 2);
+const RES = Math.min(.83, GPU.max / AH, GPU.max / AW);   // stored size of the artwork: about 80 MB of VRAM, and never more than this GPU can hold in one texture
+const KINDS = NOTES.filter((d, i) => NOTES.findIndex(e => e.id === d.id) === i);   // one per currency
+const PICKS = KINDS.filter(d => d.id !== "lux"); CFG.off = CFG.off.filter(k => PICKS.some(d => d.id === k)); if (CFG.off.length >= PICKS.length) CFG.off = [];
+const SERIF = "'Liberation Serif', 'Times New Roman', Georgia, 'Noto Serif CJK JP', 'Noto Serif Devanagari', 'Noto Naskh Arabic', serif";
+
+function caps(c, text, x, y, size, color, align, spacing) {
+  c.save(); c.font = `bold ${size}px ${SERIF}`; c.fillStyle = color; c.textAlign = align || "left"; if ("letterSpacing" in c) c.letterSpacing = (spacing || 0) + "px"; c.fillText(text, x, y); c.restore();
+}
+const atlas = document.createElement("canvas"); atlas.width = Math.floor(AW * RES); atlas.height = Math.floor(AH * RES);
+const CPU2D = { willReadFrequently: true };   // draw on the CPU: GPU canvases silently come out blank when VRAM is full
+{ const c = atlas.getContext("2d", CPU2D); c.scale(RES, RES);
+  NOTES.forEach((d, i) => { c.fillStyle = d.paper; c.fillRect(0, i * (SH + GUT * 2), AW, SH + GUT * 2); }); }
+
+// The picture is used as it is, never cropped or covered.
+const scansReady = Promise.all(NOTES.flatMap((d, i) => !d.scan ? [] : ["front", "back"].map(async (side, k) => {
+  const src = SCANS[d.scan][side]; if (!src) return;
+  const im = new Image(); im.src = src; await im.decode();
+  const c = atlas.getContext("2d"), x = k ? SW + GUT * 3 : GUT, y = i * (SH + GUT * 2) + GUT; c.imageSmoothingQuality = "high";
+  c.drawImage(im, x - GUT, y - GUT, SW + GUT * 2, SH + GUT * 2); c.drawImage(im, x, y, SW, SH);
+  if (!SCANS[d.scan].back) { const X = SW + GUT * 3; c.save(); c.globalAlpha = .13; c.translate(X + SW, y); c.scale(-1, 1); c.filter = "blur(2px)"; c.drawImage(im, 0, 0, SW, SH); c.restore(); }      // dollars: copies must be one-sided, so the back is bare paper with the front shining through
+})));
+function canvas(w, h, f) { const e = document.createElement("canvas"); e.width = w; e.height = h; f(e.getContext("2d", CPU2D), w, h); return e; }
+const strapTop = (row) => canvas(1024, 464, (c) => {
+  c.drawImage(atlas, GUT * RES, (row * (SH + GUT * 2) + GUT) * RES, SW * RES, SH * RES, 0, 0, SW, SH);
+  const g = c.createLinearGradient(400, 0, 624, 0); g.addColorStop(0, "#cfc4a4"); g.addColorStop(.5, "#f4ecd2"); g.addColorStop(1, "#c8bc9a");
+  c.fillStyle = g; c.fillRect(400, 0, 224, 464); c.fillStyle = "#a8812c"; c.fillRect(412, 0, 9, 464); c.fillRect(603, 0, 9, 464);
+  c.translate(512, 232); c.rotate(-Math.PI / 2); caps(c, (NOTES[row].ours ? NOTES[row].n : NOTES[row].sym) + " × 100", 0, 26, 74, "#5d4719", "center", 2);
+});
+const strapSide = canvas(512, 96, (c) => {
+  c.fillStyle = "#e6e2cf"; c.fillRect(0, 0, 512, 96);
+  for (let y = 0; y < 96; y += 3 + rnd() * 5) { c.fillStyle = `rgba(48,52,38,${.25 + .55 * rnd()})`; let x = -rnd() * 80; while (x < 512) { const w = 60 + rnd() * 240; c.fillRect(x, y + (rnd() - .5) * 1.6, w, 1 + rnd() * 1.6); x += w + rnd() * 14; } }      // paper edges: uneven layers that still show from a distance
+  c.fillStyle = "#e4dabb"; c.fillRect(200, 0, 112, 96); c.fillStyle = "#a8812c"; c.fillRect(206, 0, 5, 96); c.fillRect(301, 0, 5, 96);
+});
+const strapEnd = canvas(256, 96, (c) => { c.drawImage(strapSide, 0, 0, 190, 96, 0, 0, 256, 96); });
+const coinBump = canvas(512, 512, (c) => {
+  c.fillStyle = "#555"; c.fillRect(0, 0, 512, 512); c.translate(256, 256); c.strokeStyle = c.fillStyle = "#fff";
+  c.lineWidth = 7; c.beginPath(); c.arc(0, 0, 178, 0, TAU); c.stroke();
+  for (let i = 0; i < 48; i++) { const a = i / 48 * TAU; c.beginPath(); c.arc(203 * Math.cos(a), 203 * Math.sin(a), 6.5, 0, TAU); c.fill(); }
+  c.beginPath(); for (let i = 0; i < 10; i++) { const r = i % 2 ? 58 : 150, a = i / 10 * TAU - Math.PI / 2; c.lineTo(r * Math.cos(a), r * Math.sin(a)); } c.fill();
+});
+
+// ===================================================================== 2. SCENE
+const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: "high-performance" });
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.NoToneMapping;             // graded in the final pass
+document.body.prepend(renderer.domElement);
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0x030403); scene.fog = new THREE.FogExp2(0x050705, .03);
+const camera = new THREE.PerspectiveCamera(36, 1, .5, 140);
+function tex(cv, srgb) { const t = new THREE.CanvasTexture(cv); if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = renderer.capabilities.getMaxAnisotropy(); return t; }
+const atlasTex = tex(atlas, true);
+
+{ // softbox environment: this is what the gold actually reflects
+  const e = new THREE.Scene(); e.background = new THREE.Color(.012, .014, .012);
+  const box = (x, y, z, w, h, col, k) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: new THREE.Color(col).multiplyScalar(k), side: THREE.DoubleSide })); m.position.set(x, y, z); m.lookAt(0, 0, 0); e.add(m); };
+  box(-6, 8, -3, 6, 4, 0xffe2b0, 9); box(8, 4, 2, 2, 7, 0xffc98a, 4); box(-8, 2, 5, 2, 6, 0x9fc4d8, 2.2); box(0, 3, 9, 8, 1.2, 0xffedd0, 2);
+  const p = new THREE.PMREMGenerator(renderer); scene.environment = p.fromScene(e, .03).texture; p.dispose();
+}
+const KEY = new THREE.Vector3(-6.5, 17, -5);
+const key = new THREE.SpotLight(0xffdca6, 1500, 60, .62, .75, 2); key.position.copy(KEY); key.target.position.set(0, 1, 1);
+key.castShadow = true; key.shadow.mapSize.set(2048, 2048); key.shadow.camera.near = 4; key.shadow.camera.far = 40; key.shadow.bias = -.0006; key.shadow.normalBias = .03; key.shadow.radius = 3;
+const fill = new THREE.DirectionalLight(0xffd9a8, .55); fill.position.set(5, 5, 12);
+const rim = new THREE.DirectionalLight(0x7fb0c8, .7); rim.position.set(9, 4, -9);
+scene.add(key, key.target, fill, rim);
+
+// ---- the mountain ----
+const PILE = { h: 1.4, rx: 4.2, rz: 3.6, drop: 0, crater: 0 };   // height and half-widths of the mound; drop = share of the height blown away (below 0: grown taller)
+const mound = (x, z) => Math.exp(-(x * x / (PILE.rx * PILE.rx) + (z * z) / (PILE.rz * PILE.rz)));
+function heap(x, z) {
+  const lump = .20 * Math.sin(x * 1.1 + 1.3) * Math.cos(z * 1.3) + .13 * Math.sin(x * 2.3 - z * 1.7) + .16 * Math.sin(z * .9 + x * .5);
+  const m = mound(x, z); return PILE.h * (1 - PILE.drop) * m + lump * Math.min(1, m * 2) - PILE.crater * Math.exp(-(x * x + z * z) / .6);
+}
+function slope(x, z) { const e = .25; return [(heap(x + e, z) - heap(x - e, z)) / (2 * e), (heap(x, z + e) - heap(x, z - e)) / (2 * e)]; }
+const floorMat = new THREE.MeshStandardMaterial({ color: 0x1c2417, roughness: 1 }), groundGeo = new THREE.PlaneGeometry(60, 44, 150, 110); groundGeo.rotateX(-Math.PI / 2);
+{ const p = groundGeo.attributes.position, far = (v, h) => v * (1 + 2.2 * Math.max(0, Math.abs(v) / h - .75) / .25); for (let i = 0; i < p.count; i++) p.setXYZ(i, far(p.getX(i), 30), 0, far(p.getZ(i), 22)); }      // the flat outer rim reaches far out, so its edge is never in view
+{ const m = new THREE.Mesh(groundGeo, floorMat); m.renderOrder = -1; m.receiveShadow = true; m.frustumCulled = false; scene.add(m); }
+function shapeGround() { const p = groundGeo.attributes.position; for (let i = 0; i < p.count; i++) p.setY(i, heap(p.getX(i), p.getZ(i)) - .06); p.needsUpdate = true; groundGeo.computeVertexNormals(); }
+
+// ---- motion, shared by the lit and the shadow pass ----
+const U = { uCat: { value: new THREE.Vector3() }, uEye: { value: new THREE.Vector3(0, 4, 12) }, uTime: { value: 0 }, uPile: { value: new THREE.Vector4(1, 1, 0, 0) }, uCrater: { value: 0 }, uBlast: { value: Array.from({ length: 16 }, () => new THREE.Vector4(0, 1, 0, -99)) }, uKey: { value: KEY }, uTall: { value: NOTES.map(d => d.asp ? SW / SH / d.asp : 1) },
+  uSoft: { value: NOTES.map(d => d.stiff ? 0 : 1) } };   // pounds stay flat: the Bank of England forbids distorting the portraits
+const MOTION = /* glsl */`
+uniform vec3 uEye;
+float clearLens(vec3 p, float air) { return mix(1., smoothstep(2.8, 5.2, distance(p, uEye)), air); }      // money in the air shrinks away before it can cover the lens
+attribute vec4 iA;   // landing x,y,z, yaw
+attribute vec4 iB;   // slope x, slope z, phase, period (0 = always at rest)
+attribute vec4 iC;   // seed, seed, atlas row, curl at rest
+uniform float uTime; uniform vec4 uBlast[16], uPile; uniform float uCrater;   // blasts: x, falloff, z, time; pile: half-widths, height, drop
+mat3 rotAxis(vec3 a, float t) { float s = sin(t), c = cos(t), o = 1. - c;
+  return mat3(o*a.x*a.x+c, o*a.x*a.y+a.z*s, o*a.x*a.z-a.y*s, o*a.x*a.y-a.z*s, o*a.y*a.y+c, o*a.y*a.z+a.x*s, o*a.x*a.z+a.y*s, o*a.y*a.z-a.x*s, o*a.z*a.z+c); }
+mat3 restBasis(vec2 tilt) { vec3 n = normalize(vec3(-tilt.x, 1., -tilt.y)); vec3 d = vec3(cos(iA.w), 0., sin(iA.w)); vec3 x = normalize(d - n * dot(n, d)); return mat3(x, n, cross(x, n)); }
+// A burst throws the notes near it into the air, each on its own arc: up fast, then slowly fluttering back down to where it lay.
+// Most only hop, a few fly high. "fly" = where it is now, the result (0..1) = how much it is in the air. Up to 16 bursts at once.
+float blast(vec3 p, out vec3 fly) { float sum = 0.; fly = vec3(0.); vec3 h = fract(vec3(iC.x * 7.13 + iC.y * 3.7, iC.y * 11.7 + iA.w, iC.x * 17.3 + iA.w * 2.3));
+  for (int i = 0; i < 16; i++) { vec4 B = uBlast[i]; float b = uTime - B.w; if (b < 0. || b > 6.) continue;
+    vec2 d = p.xz - B.xz; float r = length(d), g = exp(-r * r * B.y), top = g * (.12 + 5.4 * pow(h.x, 6.)), T = 1.1 + 1.5 * sqrt(top) + h.y * .9, u = clamp((b - r * .06) / T, 0., 1.);
+    if (u <= 0. || u >= 1.) continue;
+    float pk = .2, up = 1. - u / pk, v = (u - pk) / (1. - pk), y = u < pk ? 1. - up * up : 1. - v * v * (3. - 2. * v), out1 = sin(3.14159 * pow(u, .55)), a = (h.z - .5) * 2.4;
+    vec2 o = d / (r + .15); o = vec2(o.x * cos(a) - o.y * sin(a), o.x * sin(a) + o.y * cos(a));
+    float air = y * min(1., g * 2.5); fly.y += top * y; fly.xz += o * out1 * out1 * g * h.x * h.x * (.5 + 3. * h.y); sum += air; }
+  fly *= 1. / max(1., sum * .8); return min(sum, 1.); }
+float lowAt(vec2 p, out vec2 tilt) { vec2 q = p / uPile.xy; float m = uPile.w * uPile.z * exp(-dot(q, q)), c = uCrater * exp(-dot(p, p) / .6); tilt = m * 2. * q / uPile.xy + c * 2. * p / .6; return m + c; }
+`;
+const NOTE_MOTION = MOTION + /* glsl */`
+uniform vec4 uTw; uniform vec2 uTop; uniform vec3 uCat;
+uniform float uTall[${ROWS}], uSoft[${ROWS}];   // height of each design relative to the drawn notes
+void noteAt(vec3 p, out vec3 pos, out vec3 nrm) {
+  p.z *= uTall[int(iC.z + .5)];
+  vec2 tilt; float low = lowAt(iA.xz, tilt);       // the pile may be lower or taller than when the notes were dealt
+  mat3 B = restBasis(iB.xy + tilt); pos = iA.xyz; pos.y -= low; float air = 0.; float w = 1.5 + iC.x * 1.1, s = 0.;
+  mat3 spin = mat3(1.); float bend = iC.w, born = 1.; vec3 fly; float k = blast(pos, fly);
+  if (iB.w > 0.) {
+    float tau = mod(uTime + iB.z * iB.w, iB.w), v = .85 + iC.y * .65, F = 18. / v;
+    born = smoothstep(0., 1.5, tau);                       // grows in high up, so it never pops into view
+    s = max(F - tau, 0.);                                  // seconds until touchdown
+    float e = s * s / (s + 1.1); air = smoothstep(0., 2.2, s);  // e, e' -> 0 at touchdown: it settles
+    float ph = w * e; bool tumbler = iC.x > .62;
+    vec2 sw = vec2(cos(iA.w), sin(iA.w));
+    pos.y += v * e + .16 * air * (1. - cos(2. * ph));
+    pos.xz += sw * (tumbler ? .10 * e * (iC.y - .5) * 4. : (.55 + .5 * iC.y) * sin(ph));
+    pos.xz += vec2(sin(uTime * .23 + iC.y * 5.), cos(uTime * .19 + iC.x * 6.)) * .5 * air;
+    float roll = tumbler ? w * 1.35 * e : .85 * cos(ph) * air;
+    spin = rotAxis(vec3(0., 0., 1.), tumbler ? .35 * sin(ph * .6) * air : roll) * rotAxis(vec3(1., 0., 0.), tumbler ? roll : .3 * sin(ph * .7 + iC.y * 6.) * air);
+    B = rotAxis(vec3(0., 1., 0.), .22 * e * (iC.y - .5)) * B;
+    bend = mix(iC.w, .55 * sin(ph + 1.) + .25 * sin(uTime * 3.1 + iC.x * 40.), air);
+    pos.y -= .6 * smoothstep(iB.w - 6., iB.w, tau);        // buried by newer money before it recycles
+  }
+  if (k > 0.) { float f = uTime * (2.2 + 1.8 * iC.x) + iC.y * 40.; pos += fly; pos.xz += vec2(cos(iA.w), sin(iA.w)) * .35 * k * sin(f);      // rocks from side to side like a falling sheet
+    spin = spin * rotAxis(vec3(0., 0., 1.), .9 * k * cos(f)) * rotAxis(normalize(vec3(1., .2, iC.y - .5)), k * (1. + 4. * iC.x)); bend += k * (.45 * sin(f + 1.) + .2 * sin(uTime * 7. + iC.x * 30.)); }
+  if (uCat.z > 0.) { vec2 d = pos.xz - uCat.xy; float r = length(d) + .001, R = uCat.z + .5 * iC.x; if (r < R) pos.xz = uCat.xy + d / r * (R + (r - R) * .12);
+    vec2 e = normalize(uEye.xz - uCat.xy), q = pos.xz - uCat.xy, o = vec2(-e.y, e.x); float s = dot(q, o), far = 3.6 + .8 * iC.y; if (dot(q, e) > 0. && abs(s) < far) pos.xz += o * (s < 0. ? -1. : 1.) * (far - abs(s)) * smoothstep(2.2, 5.5, pos.y); }      // nothing falls through the lucky cat, and the rain parts in front of its face
+  if (uTw.z > 0.) {                                          // the tornado: rain winds round it on the way down, notes under its foot flap and lift
+    vec2 ax = mix(uTw.xy, uTop, clamp(pos.y / 12., 0., 1.)), d = pos.xz - ax; float r = length(d), g = uTw.z * smoothstep(2.8, .3, length(pos.xz - uTw.xy)) * (1. - air), A = uTw.z * air * exp(-r * r / 18.) * pos.y * .7;
+    pos.xz = ax + vec2(d.x * cos(A) - d.y * sin(A), d.x * sin(A) + d.y * cos(A)); 
+    if (g > .001) { float f = uTime * (4. + 5. * iC.x) + iC.y * 50., up = pow(iC.y, 3.) * (.6 + .4 * sin(f * .37)); vec2 q = pos.xz - uTw.xy; float R = g * up * 1.6 * (1. + sin(f * .23));
+      pos.xz = uTw.xy + vec2(q.x * cos(R) - q.y * sin(R), q.x * sin(R) + q.y * cos(R)); pos.y += g * up * 1.5; spin = spin * rotAxis(normalize(vec3(1., .2, iC.x - .5)), g * (.12 + up) * sin(f)); bend += g * .5 * sin(f + 1.); } }
+  // Paper does not stretch: roll the sheet onto a cylinder about one (slanted) axis.
+  float a = (iC.y - .5) * .9; vec2 u = vec2(cos(a), sin(a)); float q = dot(p.xz, u), c = bend * uSoft[int(iC.z + .5)]; c = abs(c) < .001 ? .001 : c;
+  vec3 l = vec3(p.x, 0., p.z); float soft = uSoft[int(iC.z + .5)]; l.xz += u * (sin(c * q) / c - q); l.y = (1. - cos(c * q)) / c;
+  vec3 ln = vec3(-u.x * sin(c * q), cos(c * q), -u.y * sin(c * q));
+  l.y -= abs(p.x) * .05 * soft; ln = normalize(ln + vec3(sign(p.x) * .05 * soft, 0., 0.));   // memory of the wallet fold
+  mat3 M = B * spin; pos += M * l * born * clearLens(pos, max(smoothstep(0., .5, s), min(k * 4., 1.))); nrm = M * ln;
+}`;
+const COIN_MOTION = /* glsl */`
+attribute vec3 iPos; attribute vec4 iRot;
+vec3 turn(vec4 q, vec3 v) { return v + 2. * cross(q.xyz, cross(q.xyz, v) + q.w * v); }
+void coinAt(vec3 p, vec3 n0, out vec3 pos, out vec3 nrm) { pos = iPos + turn(iRot, p); nrm = turn(iRot, n0); }`;
+function patch(mat, name, head, call, extra) {
+  mat.customProgramCacheKey = () => name;
+  mat.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, U);
+    s.vertexShader = head + "\n" + s.vertexShader;
+    const run = `vec3 mPos, mNrm; ${call}`;
+    if (mat.isMeshDepthMaterial) s.vertexShader = s.vertexShader.replace("#include <begin_vertex>", run + " vec3 transformed = mPos;");
+    else s.vertexShader = s.vertexShader.replace("#include <beginnormal_vertex>", run + " vec3 objectNormal = mNrm;").replace("#include <begin_vertex>", "vec3 transformed = mPos;");
+    if (extra) extra(s);
+  };
+  return mat;
+}
+function instanced(base, list) {
+  const g = new THREE.InstancedBufferGeometry(); g.index = base.index; for (const k in base.attributes) g.setAttribute(k, base.attributes[k]);
+  g.instanceCount = list.length;
+  ["iA", "iB", "iC"].forEach((k, j) => g.setAttribute(k, new THREE.InstancedBufferAttribute(new Float32Array(list.flatMap(i => i[j])), 4)));
+  return g;
+}
+function addMoving(geo, mat, name, head, call) {
+  const m = new THREE.Mesh(geo, mat); m.frustumCulled = false; m.castShadow = m.receiveShadow = true;
+  m.customDepthMaterial = patch(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide }), name + "-depth", head, call);
+  scene.add(m); return m;
+}
+// "stray" is the share that lands anywhere on the floor instead of on the mound
+const gauss = () => Math.sqrt(-2 * Math.log(1 - rnd() * .985)) * Math.cos(rnd() * TAU);
+const spotOn = (lift, tilt, stray) => {
+  const far = rnd() < stray, x = far ? (rnd() - .5) * 26 : gauss() * PILE.rx * .72, z = far ? -10 + rnd() * 18 : gauss() * PILE.rz * .72;
+  const s = slope(x, z), k = .12 + .88 * Math.min(1, mound(x, z) * 3);          // strays lie flat on the floor
+  return [[x, heap(x, z) + lift * k, z, rnd() * TAU], s[0] + (rnd() - .5) * tilt * k, s[1] + (rnd() - .5) * tilt * k]; };
+let enabled = [[0]]; const any = (a) => a[(rnd() * a.length) | 0], row = () => any(any(enabled));   // currency, then denomination
+
+// ---- notes ----
+const NW = 1.7, NH = NW * SH / SW;
+const noteBase = new THREE.PlaneGeometry(NW, NH, 14, 6); noteBase.rotateX(-Math.PI / 2);
+let noteList = [], coinList = [];
+function dealNotes() {
+  noteList = []; const rest = 1300 * CFG.pile ** 1.6, fall = FALLING * CFG.falling;
+  for (let i = 0; i < rest; i++) { const [a, sx, sz] = spotOn(rnd() * .16, .55, .10); noteList.push([a, [sx, sz, 0, 0], [rnd(), rnd(), row(), (rnd() - .35) * .7]]); }
+  for (let i = 0; i < fall; i++) { const [a, sx, sz] = spotOn(.12 + rnd() * .08, .35, .5); noteList.push([a, [sx, sz, rnd(), 62 + rnd() * 25], [rnd(), rnd(), row(), (rnd() - .4) * .5]]); }
+}
+const noteMat = patch(new THREE.MeshStandardMaterial({ map: atlasTex, roughness: .72, metalness: 0, side: THREE.DoubleSide, envMapIntensity: .55 }), "note",
+  NOTE_MOTION + "\nvarying vec2 vF, vB; varying vec3 vW; varying float vLux;", "noteAt(position, mPos, mNrm);", (s) => {
+    s.vertexShader = s.vertexShader.replace("#include <begin_vertex>", "vec3 transformed = mPos;").replace("#include <project_vertex>", `#include <project_vertex>
+      vW = mPos; vLux = step(${(NOTES.findIndex(d => d.id === "lux") - .5).toFixed(1)}, iC.z); vec2 cell = vec2(${(SW / AW).toFixed(6)}, ${(SH / AH).toFixed(6)}); float y0 = 1. - (iC.z * ${(SH + GUT * 2).toFixed(1)} + ${(GUT + SH).toFixed(1)}) / ${AH.toFixed(1)};
+      vF = vec2(${(GUT / AW).toFixed(6)}, y0) + uv * cell; vB = vec2(${((SW + GUT * 3) / AW).toFixed(6)}, y0) + vec2(1. - uv.x, uv.y) * cell;`);
+    s.fragmentShader = "varying vec2 vF, vB; varying vec3 vW; varying float vLux; uniform vec3 uKey;\n" + s.fragmentShader
+      .replace("#include <map_fragment>", "vec4 fTex = texture2D(map, vF), bTex = texture2D(map, vB); diffuseColor.rgb *= pow((gl_FrontFacing ? fTex : bTex).rgb, vec3(1.35)); diffuseColor.rgb *= 1. + vLux * vec3(.75, .85, .55);")
+      .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\n roughnessFactor = mix(roughnessFactor, .30, vLux);").replace("#include <metalnessmap_fragment>", "#include <metalnessmap_fragment>\n metalnessFactor = mix(metalnessFactor, .62, vLux);").replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\n totalEmissiveRadiance += vLux * diffuseColor.rgb * vec3(.105, .115, .085);")
+      .replace("#include <lights_fragment_end>", `#include <lights_fragment_end>
+        { vec3 L = normalize((viewMatrix * vec4(uKey, 1.)).xyz + vViewPosition);          // light glowing through the sheet
+          float through = max(dot(-normal, L), 0.) * smoothstep(.5, 2.5, vW.y);
+          reflectedLight.directDiffuse += diffuseColor.rgb * fTex.rgb * vec3(1., .82, .5) * through * .6 * smoothstep(13., 3., length(vW.xz)); }`);
+  });
+const notes = addMoving(noteBase, noteMat, "note", NOTE_MOTION, "noteAt(position, mPos, mNrm);");
+
+// ---- coins ----
+const CR = .27;
+const coinBase = new THREE.LatheGeometry([[0, -.022], [.84, -.022], [.88, -.034], [.97, -.034], [1, -.022], [1, .022], [.97, .034], [.88, .034], [.84, .022], [0, .022]].map(p => new THREE.Vector2(p[0] * CR, p[1])), 40);
+{ const p = coinBase.attributes.position, u = coinBase.attributes.uv; for (let i = 0; i < p.count; i++) u.setXY(i, p.getX(i) / CR / 2 + .5, p.getZ(i) / CR / 2 + .5); }
+// Coins rest on the loose notes, which lie a little above the mound itself.
+const boxes = [], coinFloor = (x, z) => heap(x, z) + .02 + .11 * Math.min(1, mound(x, z) * 3);
+const sim = CoinSim(CR, .034, { ground: coinFloor, slope, boxes });
+let coinRush = 1, coinGeo = null, dropped = [], dropIn = 0, fallers = 0;
+function dealCoins(settle) {
+  rnd = mulberry32((SEED * 48271 + 3) | 0); sim.clear(); dropped = []; dropIn = 0;
+  for (let c = 0; c < Math.round(15 * CFG.gold * CFG.pile * (CFG.scene === "deluxe" ? 1.7 : 1)); c++) { const [a] = spotOn(0, 0, .15), n = 8 + rnd() * 26;
+    for (let i = 0; i < n; i++) { const r = .08 + .5 * Math.sqrt(rnd()), t = rnd() * TAU, x = a[0] + r * Math.cos(t), z = a[2] + r * Math.sin(t); sim.add(x, coinFloor(x, z) + .05 + i * .035, z, [0, 1, 0], [0, 0, 0]); } }
+  fallers = Math.round(90 * CFG.gold);
+  const until = performance.now() + settle; for (let i = 0; i < 400 && performance.now() < until; i++) sim.step();   // the rest settles on screen
+  coinList = sim.coins; const cap = Math.max(1, sim.coins.length + fallers), g = new THREE.InstancedBufferGeometry(); g.index = coinBase.index; for (const k in coinBase.attributes) g.setAttribute(k, coinBase.attributes[k]);
+  for (const [k, n] of [["iPos", 3], ["iRot", 4]]) { const at = new THREE.InstancedBufferAttribute(new Float32Array(cap * n), n); at.setUsage(THREE.DynamicDrawUsage); g.setAttribute(k, at); }
+  if (coinGeo) coinGeo.dispose(); coinGeo = coins.geometry = g; showCoins();
+}
+function showCoins() {
+  const P = coinGeo.attributes.iPos, Q = coinGeo.attributes.iRot; let i = 0;
+  for (const c of sim.coins) { P.array[i * 3] = c.x; P.array[i * 3 + 1] = c.y; P.array[i * 3 + 2] = c.z; Q.array[i * 4] = c.qx; Q.array[i * 4 + 1] = c.qy; Q.array[i * 4 + 2] = c.qz; Q.array[i * 4 + 3] = c.qw; i++; }
+  coinGeo.instanceCount = i; coins.visible = i > 0; P.needsUpdate = Q.needsUpdate = true;
+}
+function dropCoin() {                                      // new coins first, then the oldest one is buried and falls again
+  const [a] = spotOn(0, 0, .3), ax = [Math.random() - .5, Math.random() - .5, Math.random() - .5], l = Math.hypot(...ax) || 1, spin = [0, 0, 0].map(() => (Math.random() - .5) * 16);
+  const at = [a[0], a[1] + 13, a[2], ax.map(v => v / l), spin];
+  if (dropped.length < fallers) dropped.push(sim.add(...at)); else { const c = dropped.shift(); sim.place(c, ...at); dropped.push(c); }
+}
+function runCoins(dt) {
+  dropIn -= dt * coinRush * (CFG.scene === "deluxe" ? 1.6 : 1); if (fallers && dropIn <= 0) { dropIn += 31 / fallers * (.4 + 1.2 * Math.random()); dropCoin(); const next = Math.min(6, Math.ceil(fallers * .07)); if (dropped.length > fallers - next) for (const c of dropped.slice(0, next)) if (!c.sink) sim.bury(c); }
+  sim.advance(dt); if (sim.takeMoved()) showCoins();
+}
+const coinMat = patch(new THREE.MeshStandardMaterial({ color: 0xffbe4a, metalness: 1, roughness: .26, bumpMap: tex(coinBump), bumpScale: 1.6, side: THREE.DoubleSide, envMapIntensity: 1.25 }), "coin", COIN_MOTION, "coinAt(position, normal, mPos, mNrm);");
+const coins = addMoving(coinBase, coinMat, "coin", COIN_MOTION, "coinAt(position, normal, mPos, mNrm);");
+
+// ---- strapped bundles, half buried ----
+const std = (cv) => new THREE.MeshStandardMaterial({ map: tex(cv, true), roughness: .75, envMapIntensity: .5 });
+const strapS = std(strapSide), strapE = std(strapEnd), BT = NW * .07, strapBox = new THREE.BoxGeometry(NW, BT, NH), strapMats = {};      // BT: 100 real notes are 156 mm long and 11 mm thick, so 7%
+let bundles = [];
+function dealBundles() {
+  bundles.forEach(m => { scene.remove(m); m.dispose(); }); bundles = []; boxes.length = 0; rnd = mulberry32((SEED * 69621 + 7) | 0);
+  const kinds = enabled.slice().sort(() => rnd() - .5).slice(0, 5).map(any), each = Math.ceil(35 * CFG.pile / kinds.length), o = new THREE.Object3D(), up = new THREE.Vector3(0, 1, 0), q = new THREE.Quaternion();
+  for (const k of kinds) { const top = strapMats[k] || (strapMats[k] = std(strapTop(k))), m = new THREE.InstancedMesh(strapBox, [strapE, strapE, top, top, strapS, strapS], each);
+    let spot, left = 0, level = 0; const nrm = new THREE.Vector3();
+    for (let i = 0; i < each; i++) { if (!left) { spot = spotOn(.13, .5, .1); left = 1 + ((rnd() * 3.2) | 0); level = 0; } left--;      // one to four straps, stacked a little untidily
+      const a = spot[0].slice(), sx = spot[1], sz = spot[2]; nrm.set(-sx, 1, -sz).normalize(); const up1 = level * BT * 1.03, off = level ? .07 : 0; a[0] += nrm.x * up1 + (rnd() - .5) * off; a[1] += nrm.y * up1; a[2] += nrm.z * up1 + (rnd() - .5) * off; a[3] += (rnd() - .5) * off * 2.2; level++;
+      o.position.set(a[0], a[1], a[2]); o.quaternion.setFromUnitVectors(up, nrm).multiply(q.setFromAxisAngle(up, a[3])); o.scale.z = U.uTall.value[k]; o.updateMatrix(); m.setMatrixAt(i, o.matrix);
+      const h = [NW / 2, BT / 2, NH / 2 * o.scale.z]; boxes.push({ x: a[0], y: a[1], z: a[2], h, r: Math.hypot(...h), u: [[1, 0, 0], [0, 1, 0], [0, 0, 1]].map(v => new THREE.Vector3(...v).applyQuaternion(o.quaternion).toArray()) }); }
+    m.castShadow = m.receiveShadow = true; m.frustumCulled = false; scene.add(m); bundles.push(m); }
+}
+const SCENE_MONEY = { cat: ["cat", "jpy"], deluxe: ["cat", "lux"] }, sceneMoney = () => (SCENE_MONEY[CFG.scene] || []).filter(k => NOTES.some(d => d.id === k)).join();      // a scene shows its own currencies, if we have them
+// Re-deal everything from the current settings. Seeded, so the same settings give the same pile.
+function deal(settle) {
+  rnd = mulberry32((SEED * 2654435761) | 0); const k = CFG.pile; PILE.h = 1.4 * k; PILE.rx = 4.2 * k ** .8; PILE.rz = 3.6 * k ** .6;      // a broad, round heap
+  PILE.drop = PILE.crater = U.uCrater.value = 0; U.uPile.value.set(PILE.rx, PILE.rz, PILE.h, 0);
+  const only = sceneMoney();
+  enabled = KINDS.filter(d => only ? only.includes(d.id) : d.id !== "lux" && !CFG.off.includes(d.id)).map(d => NOTES.flatMap((e, i) => e.id === d.id ? [i] : [])); if (!enabled.length) enabled = [[0]];
+  enabled = enabled.flatMap(k => NOTES[k[0]].stiff ? [k] : only && NOTES[k[0]].id === "cat" ? Array(8).fill(k) : [k, k]);      // pounds have to stay flat and move less, so they come up half as often
+  shapeGround(); dealNotes(); dealBundles(); dealCoins(settle);
+  if (notes.geometry !== noteBase) notes.geometry.dispose(); notes.geometry = instanced(noteBase, noteList);
+}
+deal(700);
+
+// ---- light shaft and gold dust ----
+{ const g = new THREE.CylinderGeometry(.5, 8.2, 19, 48, 1, true); g.translate(0, -9.5, 0);
+  const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.BackSide, blending: THREE.AdditiveBlending, uniforms: { uTime: U.uTime },
+    vertexShader: "varying vec3 vN, vV; varying vec2 vU; void main(){ vec4 p = modelViewMatrix*vec4(position,1.); vN = normalMatrix*normal; vV = -p.xyz; vU = uv; gl_Position = projectionMatrix*p; }",
+    fragmentShader: "varying vec3 vN, vV; varying vec2 vU; uniform float uTime; void main(){ float f = pow(abs(dot(normalize(vN), normalize(vV))), 2.6); float n = .8 + .2*sin(vU.x*44.+uTime*.11)*sin(vU.x*19.-uTime*.07); gl_FragColor = vec4(vec3(1.,.8,.5)*f*n*.085*smoothstep(0.,.45,vU.y), 1.); }" }));
+  m.position.copy(KEY); m.quaternion.setFromUnitVectors(new THREE.Vector3(0, -1, 0), key.target.position.clone().sub(KEY).normalize()); scene.add(m);
+  const n = 1300, p = new Float32Array(n * 3), s = new Float32Array(n); for (let i = 0; i < n; i++) { p[i * 3] = (rnd() - .5) * 20; p[i * 3 + 1] = rnd() * 11; p[i * 3 + 2] = -9 + rnd() * 17; s[i] = rnd(); }
+  const dg = new THREE.BufferGeometry(); dg.setAttribute("position", new THREE.BufferAttribute(p, 3)); dg.setAttribute("seed", new THREE.BufferAttribute(s, 1));
+  const d = new THREE.Points(dg, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uTime: U.uTime, uPx: { value: 1 } },
+    vertexShader: "attribute float seed; uniform float uTime, uPx; varying float a; void main(){ vec3 p = position; p.y = mod(p.y - uTime*(.05+.09*seed), 11.); p.x += .5*sin(uTime*.2+seed*40.); vec4 v = modelViewMatrix*vec4(p,1.); a = pow(.5+.5*sin(uTime*(.6+seed)+seed*90.), 3.); gl_PointSize = uPx*(.018+.03*seed)/-v.z; gl_Position = projectionMatrix*v; }",
+    fragmentShader: "varying float a; void main(){ gl_FragColor = vec4(vec3(1.,.78,.42)*a*1.3*smoothstep(.5,.05,length(gl_PointCoord-.5)), 1.); }" }));
+  d.frustumCulled = false; scene.add(d); window.__dust = d; }
+
+</script>
+<script src="cashbomb.js"></script>
+<script src="tornado.js"></script>
+<script src="scenes.js"></script>
+<script>
+"use strict";
+// ===================================================================== 3. LENS (depth of field, bloom, grade)
+const HF = { type: THREE.HalfFloatType, depthBuffer: false };
+// No MSAA on purpose: local LLMs keep this GPU's VRAM full and a multisampled HDR buffer spills to system RAM
+// (45 ms a frame at 1440p instead of ~1). FXAA after grading costs one small RGBA8 target.
+const rtScene = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthTexture: new THREE.DepthTexture(4, 4, THREE.UnsignedIntType) });
+const rtLdr = new THREE.WebGLRenderTarget(4, 4, { depthBuffer: false }), rtDof = new THREE.WebGLRenderTarget(4, 4, HF), rtPre = new THREE.WebGLRenderTarget(4, 4, HF), rtA = new THREE.WebGLRenderTarget(4, 4, HF), rtB = new THREE.WebGLRenderTarget(4, 4, HF);
+const quadCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2)); quad.frustumCulled = false;
+const quadScene = new THREE.Scene(); quadScene.add(quad);
+const pass = (uniforms, frag) => new THREE.ShaderMaterial({ uniforms, depthTest: false, depthWrite: false, vertexShader: "varying vec2 v; void main(){ v = uv; gl_Position = vec4(position.xy, 0., 1.); }", fragmentShader: "varying vec2 v;\n" + frag });
+const COC = `uniform sampler2D tDepth; uniform float uFocus, uMax, uBlur;
+  float coc(vec2 p){ float d = texture2D(tDepth, p).x, z = ${(camera.near * camera.far).toFixed(2)} / (${camera.far.toFixed(2)} - d * ${(camera.far - camera.near).toFixed(2)}); float c = (z - uFocus) / z; if (uBlur < .01) return 0.; return c < 0. ? max(-.5 * uBlur, min(0., c + mix(1.25, .16, uBlur)) * .7) : min(.3 * uBlur, max(0., c - mix(.55, .16, uBlur)) * .7); }`;      // at the default the whole pile is sharp; only what is right at the lens goes soft
+const lens = { tDepth: { value: rtScene.depthTexture }, uFocus: { value: 12 }, uMax: { value: 20 }, uBlur: { value: .2 } };
+// Quarter-size copy for the wide blur: its samples lie ~10 px apart, so tiny glints on the gold would be hit or missed (speckles).
+// Bright pixels weigh less, and only pixels with a similar blur are averaged, so sharp things don't leak in. Alpha = blur size.
+const pPre = pass({ ...lens, t: { value: rtScene.texture }, px: { value: new THREE.Vector2() } }, COC + `uniform sampler2D t; uniform vec2 px;
+  void main(){ float me = coc(v); vec3 s = vec3(0.); float w = 0.;
+    for (int y = 0; y < 4; y++) for (int x = 0; x < 4; x++) { vec2 p = v + (vec2(float(x), float(y)) - 1.5) * 1.5 * px; vec3 c = min(texture2D(t, p).rgb, vec3(6.));
+      float k = max(0., 1. - abs(coc(p) - me) * 5.) + .001; k /= 1. + .4 * max(c.r, max(c.g, c.b)); s += c * k; w += k; }
+    gl_FragColor = vec4(s / w, me); }`);
+const pDof = pass({ ...lens, t: { value: rtScene.texture }, pre: { value: rtPre.texture }, px: { value: new THREE.Vector2() } }, COC + `uniform sampler2D t, pre; uniform vec2 px;
+  void main(){ float me = abs(coc(v)); vec3 s = mix(min(texture2D(t, v).rgb, vec3(6.)), texture2D(pre, v).rgb, smoothstep(.03, .16, me)); float w = 1., near = 0.;
+    float j = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715))));
+    for (int i = 1; i <= 56; i++) { float r = sqrt((float(i) - j) / 56.), a = float(i) * 2.39996 + j * 6.28318; vec2 p = v + vec2(cos(a), sin(a)) * r * uMax * px; float c = coc(p), k = c < 0. ? -c : min(c, me + .02);
+      float m = smoothstep(r - .16, r + .10, k); vec4 q = texture2D(pre, p); s += mix(min(texture2D(t, p).rgb, vec3(6.)), q.rgb, smoothstep(.03, .16, min(k, abs(q.a)))) * m; w += m; if (c < 0.) near += m; }
+    gl_FragColor = vec4(s / w, clamp(near / 56. * 2.6, 0., 1.)); }`);
+const pBright = pass({ t: { value: rtDof.texture } }, "uniform sampler2D t; void main(){ vec3 c = texture2D(t, v).rgb; float l = max(c.r, max(c.g, c.b)); gl_FragColor = vec4(c * smoothstep(.9, 2.4, l), 1.); }");
+const pBlur = pass({ t: { value: null }, d: { value: new THREE.Vector2() } }, "uniform sampler2D t; uniform vec2 d; void main(){ vec3 s = vec3(0.); float w = 0.; for (int i = -7; i <= 7; i++) { float k = exp(-float(i*i) / 18.); s += texture2D(t, v + d * float(i)).rgb * k; w += k; } gl_FragColor = vec4(s / w, 1.); }");
+const pFinal = pass({ ...lens, t: { value: rtScene.texture }, b: { value: rtDof.texture }, g: { value: rtA.texture }, uTime: U.uTime, uIn: { value: 1 }, uGain: { value: 1 }, bp: { value: new THREE.Vector2() } }, COC + `uniform sampler2D t, b, g; uniform float uTime, uIn, uGain; uniform vec2 bp;
+  vec4 soft(vec2 p){ vec4 s = texture2D(b, p) * 4.; for (int i = 0; i < 4; i++) { vec2 o = i < 2 ? vec2(float(i)*2.-1., 0.) : vec2(0., float(i)*2.-5.); s += texture2D(b, p + o*bp*1.5) * 2. + texture2D(b, p + vec2(o.x - o.y, o.x + o.y)*bp*1.5); } return s / 16.; }
+  void main(){ vec4 d = soft(v); float k = max(smoothstep(.02, .16, abs(coc(v))), d.a); vec3 c = mix(texture2D(t, v).rgb, d.rgb, k) + texture2D(g, v).rgb * .55;
+    vec2 q = v - vec2(.5, .47); c *= 1. - smoothstep(.12, .62, dot(q, q) * 1.5) * .85; c *= 1.12 * uGain;
+    c = clamp((c * (2.51 * c + .03)) / (c * (2.43 * c + .59) + .14), 0., 1.);
+    c = mix(c, c * vec3(.94, 1.03, .96), 1. - smoothstep(0., .4, c.g)); c = pow(c, vec3(1. / 2.2)) * uIn;
+    gl_FragColor = vec4(c, dot(c, vec3(.299, .587, .114))); }`);
+const pAA = pass({ t: { value: rtLdr.texture }, px: { value: new THREE.Vector2() }, uTime: U.uTime }, `uniform sampler2D t; uniform vec2 px; uniform float uTime;
+  float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+  void main(){ vec4 m = texture2D(t, v); float a = texture2D(t, v + px*vec2(-1.,1.)).a, b = texture2D(t, v + px).a, c = texture2D(t, v - px).a, d = texture2D(t, v + px*vec2(1.,-1.)).a;
+    float lo = min(m.a, min(min(a, b), min(c, d))), hi = max(m.a, max(max(a, b), max(c, d))); vec3 o = m.rgb;
+    if (hi - lo > max(.035, hi * .09)) { vec2 g = vec2(c + d - a - b, a + c - b - d); g = clamp(g / (min(abs(g.x), abs(g.y)) + max((a + b + c + d) * .03, .008)), -8., 8.) * px;
+      vec4 p = .5 * (texture2D(t, v - g / 6.) + texture2D(t, v + g / 6.)), q = p * .5 + .25 * (texture2D(t, v - g * .5) + texture2D(t, v + g * .5)); o = q.a < lo || q.a > hi ? p.rgb : q.rgb; }
+    gl_FragColor = vec4(o + (h(v * 913. + fract(uTime)) - .5) * .022, 1.); }`);
+function draw(mat, target) { quad.material = mat; renderer.setRenderTarget(target); renderer.render(quadScene, quadCam); }
+
+let quality = num("scale", Math.min(devicePixelRatio || 1, 1.5), .25, 2);
+function resize() {
+  const W = innerWidth, H = innerHeight; quality = Math.min(quality, Math.sqrt(5.6e6 / (W * H)));   // cap the buffers: the GPU is shared
+  renderer.setPixelRatio(quality); renderer.setSize(W, H, false);
+  const w = renderer.domElement.width, h = renderer.domElement.height;
+  rtScene.setSize(w, h); rtLdr.setSize(w, h); pAA.uniforms.px.value.set(1 / w, 1 / h); rtDof.setSize(w >> 1, h >> 1); rtPre.setSize(w >> 2, h >> 2); rtA.setSize(w >> 3, h >> 3); rtB.setSize(w >> 3, h >> 3);
+  pDof.uniforms.px.value.set(1 / w, 1 / h); pPre.uniforms.px.value.set(1 / w, 1 / h); pFinal.uniforms.bp.value.set(2 / w, 2 / h); lens.uMax.value = h * .030; window.__dust.material.uniforms.uPx.value = h * 1.6;
+  camera.aspect = W / H; camera.fov = camera.aspect < 1 ? 52 : 36; camera.updateProjectionMatrix();
+}
+resize(); addEventListener("resize", () => { resize(); if (still) frame3d(time); });
+
+// ===================================================================== 4. LOOP
+const mouse = { x: 0, y: 0, sx: 0, sy: 0 }, look = new THREE.Vector3();
+let time = num("t", 40), paused = false, last = performance.now(), born = time;
+const still = FROZEN || matchMedia("(prefers-reduced-motion: reduce)").matches;
+// SCREEN CARE (OLED): the same bright shape in the same place for hours wears a screen. So the whole view wanders slowly,
+// and the picture dims when nobody has touched it for a while. A frozen picture fades down (see careFade).
+let touchedAt = time, awakeGain = 1;
+function screenCare(t) {
+  const c = CFG.care, W = innerWidth, H = innerHeight;
+  if (c > 0) camera.setViewOffset(W, H, W * .17 * c * Math.sin(t / 83), H * .15 * c * Math.sin(t / 59 + .4), W, H); else if (camera.view && camera.view.enabled) camera.clearViewOffset();
+  const want = 1 - .45 * c * Math.max(0, Math.min(1, (t - touchedAt - 300) / 300)); awakeGain += (want - awakeGain) * (want > awakeGain ? .04 : 1); return awakeGain;
+}
+function frame3d(t) {
+  mouse.sx += (mouse.x - mouse.sx) * .03; mouse.sy += (mouse.y - mouse.sy) * .03;
+  const a = Math.sin(t * .045) * .34 + mouse.sx * .1, r = (17.5 + Math.sin(t * .031) * 1.3 + (CFG.pile - 1) * 2.5) * CFG.dist + pullBack * 4 + U.uTw.value.z * 5.5 + (U.uCat.value.z > 0 ? 2.5 : 0);   // steps back for the volcano
+  camera.position.set(Math.sin(a) * r, 5.2 * CFG.dist + Math.sin(t * .038 + 1) * .7 - mouse.sy * .4, Math.cos(a) * r - .5);
+  lens.uBlur.value = CFG.blur; pFinal.uniforms.uGain.value = CFG.bright * screenCare(t); look.set(0, 3.1 * CFG.dist + (CFG.pile - 1) * .5 + pullBack * 1.7 + U.uTw.value.z * 2.1 + (U.uCat.value.z > 0 ? 1.1 : 0) + Math.sin(t * .027) * .25, 0); camera.lookAt(look);
+  lens.uFocus.value = r - 1.6 + Math.sin(t * .09) * 1.1; bombCamera(); runScene(t); U.uEye.value.copy(camera.position); U.uTime.value = t; pFinal.uniforms.uIn.value = still ? 1 : Math.min(1, (t - born) / 2.5);
+  renderer.setRenderTarget(rtScene); renderer.render(scene, camera); calls = renderer.info.render.calls; tris = renderer.info.render.triangles;
+  draw(pPre, rtPre); draw(pDof, rtDof); draw(pBright, rtA);
+  for (const s of [1, 2.6]) { pBlur.uniforms.t.value = rtA.texture; pBlur.uniforms.d.value.set(s / rtA.width, 0); draw(pBlur, rtB); pBlur.uniforms.t.value = rtB.texture; pBlur.uniforms.d.value.set(0, s / rtA.height); draw(pBlur, rtA); }
+  draw(pFinal, rtLdr); draw(pAA, null);
+}
+let calls = 0, tris = 0, fps = 0, n = 0, acc = 0, slow = 0;      // slow: measurements in a row under 40 fps; one alone may just be a scene being built
+const stats = document.getElementById("stats"); stats.hidden = !Q.has("stats");
+function loop(now) {
+  requestAnimationFrame(loop);
+  const raw = (now - last) / 1000; last = now; if (paused) return;
+  { const dt = Math.min(raw, .05) * CFG.speed; time += dt; runCoins(dt); runBombs(dt); runTwister(dt); } frame3d(time); if (raw > 1) return; n++; acc += raw;      // back from a hidden tab: not a slow GPU
+ 
+  if (acc >= 2) { fps = n / acc; n = acc = 0; stats.textContent = `${fps.toFixed(0)} fps  ${(tris / 1e3).toFixed(0)}k tris  x${quality.toFixed(2)}`;
+    slow = fps < 40 ? slow + 1 : 0; if (time - born > 5 && slow > 1 && quality > .55 && !Q.has("scale")) { slow = 0; quality *= .85; resize(); } }   // slow GPU: fewer pixels, same scene
+}
+if (still) frame3d(time); else requestAnimationFrame(loop);
+
+const ray = new THREE.Raycaster(), ptr = new THREE.Vector2();
+addEventListener("pointermove", e => { mouse.x = e.clientX / innerWidth * 2 - 1; mouse.y = e.clientY / innerHeight * 2 - 1; });
+addEventListener("pointerdown", e => { if (!e.target.closest("#ui") && !e.button) { mouse.x = e.clientX / innerWidth * 2 - 1; mouse.y = e.clientY / innerHeight * 2 - 1; press(); } });
+// The letter on the key; on Greek, Russian, Arabic ... keyboards the letter at that place on a Latin one.
+function keyOf(e) { const k = (e.key || "").toLowerCase(); return k.length === 1 && !/[a-z]/.test(k) && /^Key[A-Z]$/.test(e.code) ? e.code[3].toLowerCase() : k; }
+renderer.domElement.addEventListener("webglcontextlost", e => { e.preventDefault(); paused = true; });
+renderer.domElement.addEventListener("webglcontextrestored", () => location.reload());      // after a driver reset or sleep: start fresh
+addEventListener("keydown", e => {
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  const k = keyOf(e);
+  if (e.target.tagName === "SELECT" && k !== "escape") return;
+  if (k === "s") return showPanel(panel.hidden);
+  if (k === "escape") return showPanel(false);
+  if (e.target.closest && e.target.closest("#panel")) return;          // let the controls have their keys
+  if (k === "v" && !e.repeat) { CFG.eruptions = CFG.eruptions ? 0 : 1; changed(false); fillPanel(); }
+  if (k === "n" && !e.repeat) { const a = Object.keys(SCENES); setScene(a[(a.indexOf(CFG.scene) + 1) % a.length]); }
+  if (k === "t" && !e.repeat) setMode(CFG.mode === "tornado" ? "rain" : "tornado");
+  if (e.code === "Space") { paused = !paused; e.preventDefault(); }
+  else if (k === "f" && !e.repeat) document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(() => {});
+});
+// ===================================================================== 5. SETTINGS PANEL
+const panel = document.getElementById("panel"), gear = document.getElementById("gear");
+let idle = 0, pending = 0;
+let frozenIn = 0;
+function careFade() { clearTimeout(frozenIn); renderer.domElement.style.opacity = 1; frozenIn = setTimeout(() => { if (!CFG.care) return; if (!panel.hidden) showPanel(false); if (paused || still) renderer.domElement.style.opacity = .12; }, 180000); }      // after 3 minutes: close Settings, fade a frozen picture
+function wake() { touchedAt = time; careFade(); document.body.classList.add("awake"); clearTimeout(idle); idle = setTimeout(() => { if (panel.hidden) document.body.classList.remove("awake"); }, 2500); }
+function showPanel(on) { panel.hidden = !on; gear.setAttribute("aria-expanded", on); if (on) panel.querySelector("input").focus(); else if (panel.contains(document.activeElement)) document.activeElement.blur(); wake(); }
+function changed(redeal) {
+  try { localStorage.setItem("money", JSON.stringify(CFG)); } catch (e) { /* not saved, still applied */ }
+  if (redeal && !pending) pending = requestAnimationFrame(() => { pending = 0; deal(15); resetBombs(); if (still) frame3d(time); }); else if (still) frame3d(time);
+}
+function fillPanel() {
+  const ui = document.getElementById("ui"); ui.dir = RTL.includes(langNow) ? "rtl" : "ltr"; ui.lang = langNow;
+  for (const e of ui.querySelectorAll("[data-t]")) e.textContent = T(e.dataset.t); for (const e of ui.querySelectorAll("[data-label]")) e.setAttribute("aria-label", T(e.dataset.label));
+  document.getElementById("legal").hidden = NOTES.some(d => d.code && !d.ours);
+  const pick = document.getElementById("lang"); pick.replaceChildren(...CHOICES.lang.map(k => { const o = document.createElement("option"); o.value = k; o.textContent = k === "auto" ? T("auto") : LANGS[k][0]; if (k !== "auto") o.lang = k; return o; })); pick.value = CFG.lang;
+  pick.onchange = () => { CFG.lang = pick.value; useLang(CFG.lang); changed(false); fillPanel(); };
+  for (const b of document.querySelectorAll("#mode button")) { b.setAttribute("aria-pressed", b.dataset.mode === CFG.mode); b.onclick = () => setMode(b.dataset.mode); }
+  document.getElementById("scenes").replaceChildren(...Object.keys(SCENES).map(k => { const b = document.createElement("button"); b.type = "button"; b.textContent = T(k); b.setAttribute("aria-pressed", k === CFG.scene); b.onclick = () => setScene(k); return b; }));
+  const box = document.getElementById("controls"); box.textContent = "";
+  for (const k in LIMITS) { const [lo, hi] = LIMITS[k];
+    const l = document.createElement("label"), t = document.createElement("span"), v = document.createElement("output"), i = document.createElement("input");
+    t.textContent = T(k); Object.assign(i, { type: "range", min: lo, max: hi, step: .05, value: CFG[k], name: k }); const show = () => { v.textContent = ["eruptions", "care", "blur"].includes(k) && !CFG[k] ? T("off") : percent(CFG[k]); }; show();
+    i.oninput = () => { CFG[k] = +i.value; show(); changed(!["speed", "bright", "eruptions", "bits", "care", "blur", "dist"].includes(k)); }; l.append(t, v, i); box.append(l);
+  }
+  document.getElementById("currencies").hidden = !!sceneMoney();                  // the lucky cat scene brings its own money
+  const money = document.getElementById("money"); money.textContent = "";
+  for (const d of PICKS) {
+    const l = document.createElement("label"), i = document.createElement("input"), s = document.createElement("i"), n = document.createElement("span");
+    Object.assign(i, { type: "checkbox", checked: !CFG.off.includes(d.id), name: d.id }); if (d.ours && !d.sym) { s.className = "badge"; s.style.backgroundImage = `url(${SCANS.badge.front})`; } else { s.style.backgroundColor = d.mid; s.textContent = d.sym; } n.textContent = moneyName(d);
+    i.onchange = () => { const boxes = [...money.querySelectorAll("input")], off = boxes.filter(o => !o.checked).map(o => o.name); if (off.length === boxes.length) { i.checked = true; return; } CFG.off = off; changed(true); };
+    l.append(i, s, n); money.append(l);
+  }
+}
+fillPanel();
+document.getElementById("reset").onclick = () => { Object.assign(CFG, DEFAULTS, { off: [], lang: CFG.lang }); fillPanel(); changed(true); };
+document.getElementById("done").onclick = () => showPanel(false); gear.onclick = () => showPanel(panel.hidden);
+addEventListener("pointermove", wake); for (const k of ["pointerdown", "keydown"]) addEventListener(k, () => { touchedAt = time; careFade(); }); careFade();
+
+scansReady.then(() => { atlasTex.needsUpdate = true; for (const k in strapMats) delete strapMats[k]; dealBundles(); frame3d(time); warmUp(); if (still) frame3d(time); window.__ready = true; });
+
+if (Q.has("debug")) {
+window.__atlas = { front: atlas, back: atlas };
+window.__seek = t => { time = t; frame3d(t); }; window.__blast = tossAt; window.__run = s => { for (let i = 0; i < s * 60; i++) { time += 1 / 60; runCoins(1 / 60); runBombs(1 / 60); runTwister(1 / 60); } frame3d(time); };
+window.__diag = { get fps() { return fps; }, get notes() { return noteList.length; }, get coins() { return coinList.length; }, get calls() { return calls; }, get tris() { return tris; }, get time() { return time; }, errors: window.__errs };
+}
+</script>
+</body>
+</html>
