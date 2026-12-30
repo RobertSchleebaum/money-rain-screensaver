@@ -41,7 +41,7 @@ Press **S** for Settings and click **Add your own background** under the backgro
 
 ## Add your own currency
 
-Money Rain comes only with invented money. Pictures of real banknotes are not included, and you do not need to send yours to anyone.
+Money Rain comes only with invented money. Pictures of real banknotes are not included. Keep yours on your own computer and do not upload them here.
 
 1. Get a picture of the front and, if you can, the back of a note. Many central banks show specimen pictures of their notes.
 2. Press **S** for Settings and scroll down to **My currencies**.
@@ -92,7 +92,9 @@ node test-coins.mjs
 node test-release.mjs
 ```
 
-Please do not send or add pictures of real banknotes to this project, not even specimens. Most central banks restrict them. They belong only on your own computer.
+## Please do not upload your money
+
+Do not upload pictures of banknotes here: not in issues, not in pull requests, not in forks. That goes for real notes, specimens and your own designs. Most central banks restrict pictures of their notes, and whoever puts them online is responsible for that. Your pictures belong only on your own computer. Uploads will be removed.
 
 ## Licence
 
