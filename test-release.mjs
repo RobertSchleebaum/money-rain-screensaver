@@ -45,6 +45,11 @@ for (const [n, saved] of [["damaged", "{{{"], ["null", "null"], ["a list", "[1,2
 (async () => {
 { const p = await open("?t=5", { init: () => { const g = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (k, o) { const c = g.call(this, k, o); if (k === "webgl2" && c) { const q = c.getParameter.bind(c); c.getParameter = v => v === c.MAX_TEXTURE_SIZE ? 4096 : q(v); } return c; }; } }); check("small graphics chips (4096 textures)", await p.evaluate("Math.max(atlas.width, atlas.height) <= 4096") && !(await p.all()).length, await p.evaluate("atlas.width + 'x' + atlas.height")); await p.context().close(); }
 })(),
+(async () => {      // help for adding money
+{ const p = await open("?seed=7"); await p.keyboard.press("s"); await p.click("#help summary"); await p.click("#tomoney"); const seen = await p.evaluate(() => { const h = document.getElementById("help").getBoundingClientRect(), P = document.getElementById("panel").getBoundingClientRect(); return h.top >= P.top - 1 && h.bottom <= P.bottom + 1; });
+  check("Add your own money opens the help, in view", seen && await p.evaluate("help.open"), await p.textContent("#help summary")); const text = await p.textContent("#help ul"); check("the help gives the real limits", ["1200", "200", "1.2", "3.4", "JPG", "PNG", String(await p.evaluate("MINE_MAX"))].every(k => text.includes(k))); if (shots) await p.screenshot({ path: `${shots}/help.png` });
+  const e = await p.all(); check("help: no errors", !e.length, e[0] || ""); await p.context().close(); }
+})(),
 (async () => {      // gold bars
 { const p = await open("?seed=7&t=60"), bars = () => p.evaluate("bundles.filter(m => m.name === 'bars').reduce((n, m) => n + m.count, 0)"), same = () => p.evaluate("boxes.length === bundles.reduce((n, m) => n + m.count, 0)");
   check("gold bars lie in the pile and coins bump into them", await bars() === 24 && await same(), await bars()); check("coins lie with both sides up", await p.evaluate("(up => up > .25 && up < .75)(sim.coins.filter(c => 1 - 2 * (c.qx * c.qx + c.qz * c.qz) > 0).length / sim.coins.length)"));

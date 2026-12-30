@@ -33,5 +33,6 @@ function fillMine() {
     try { const f = await shrink(front.files[0]), b = back.files[0] ? await shrink(back.files[0], f.asp) : null;
       if (saveMine([...MINE, { name: name.value.trim(), n: value.value.trim(), front: f.src, back: b ? b.src : "", asp: f.asp, paper: f.paper, mid: f.mid, flat: flat.checked ? 1 : 0 }])) return again(); say.textContent = T("full");
     } catch (e) { say.textContent = T("badpic"); } add.disabled = false; };
-  box.replaceChildren(el("h2", { textContent: T("mine") }), el("p", { textContent: T("mineinfo") }), ...list, l1, l2, l3, l4, el("label", { className: "flat" }, flat, el("span", { textContent: T("flat") })), add, say);
+  const old = document.getElementById("help"), help = el("details", { id: "help", open: old ? old.open : !MINE.length }, el("summary", { textContent: T("help") }), el("ul", {}, ...["hsize", "hshape", "hfile", "hback", "hmany"].map(k => el("li", { textContent: T(k) }))));      // open until the first note is added
+  box.replaceChildren(el("h2", { textContent: T("mine") }), el("p", { textContent: T("mineinfo") }), help, ...list, l1, l2, l3, l4, el("label", { className: "flat" }, flat, el("span", { textContent: T("flat") })), add, say);
 }

@@ -43,7 +43,7 @@ Press **S** for Settings and click **Add your own background** under the backgro
 Money Rain comes only with invented money. Pictures of real banknotes are not included, and you do not need to send yours to anyone.
 
 1. Get a picture of the front and, if you can, the back of a note. Many central banks show specimen pictures of their notes.
-2. Press **S** for Settings and scroll down to **My currencies**.
+2. Press **S** for Settings and click **Add your own money** at the top. The help there lists the picture sizes too.
 3. Type the currency name and the value, choose the pictures and press **Add**.
 
 | Picture | |

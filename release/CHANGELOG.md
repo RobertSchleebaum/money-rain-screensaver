@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.2.0
+
+Help for adding your own money, right in Settings: the button **Add your own money** at the top takes you there, with the picture size, shape and file type.
+
 ## 2.1.0
 
 Our own gold: the Aurel coin with a sitting cat on the front, and gold bars of the invented Bank of Avelmoor. The new **Gold bars** slider in Settings sets how many there are.

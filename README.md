@@ -4,6 +4,8 @@ A 3D screensaver: banknotes flutter down onto a mountain of cash and gold. One f
 
 ![Banknotes and gold coins piled up under falling money](docs/money-rain.jpg)
 
+**Want your own country's money in it?** [How to add your own money, with picture sizes](#add-your-own-currency) · [Picture guide](docs/add-your-own.jpg)
+
 **Start:** download the zip from this project's Releases page, unpack it, open `money-rain.html` in a current web browser and press **F** for fullscreen. Tested in Chromium on Linux; Chrome, Edge, Firefox and Safari should work but have not been tested yet. It needs a graphics chip with WebGL 2.
 
 **Linux app launcher entry (optional):** run `./install.sh` from the unpacked zip; `./uninstall.sh` removes it again. It copies two files into your home folder and needs no administrator rights.
@@ -45,10 +47,8 @@ Press **S** for Settings and click **Add your own background** under the backgro
 Money Rain comes only with invented money. Pictures of real banknotes are not included. Keep yours on your own computer and do not upload them here.
 
 1. Get a picture of the front and, if you can, the back of a note. Many central banks show specimen pictures of their notes.
-2. Press **S** for Settings and scroll down to **My currencies**.
+2. Press **S** for Settings and click **Add your own money** at the top. The help there lists the picture sizes too.
 3. Type the currency name and the value, choose the pictures and press **Add**.
-
-All steps with pictures: [picture guide](docs/add-your-own.jpg)
 
 | Picture | |
 |---|---|
@@ -57,6 +57,8 @@ All steps with pictures: [picture guide](docs/add-your-own.jpg)
 | Type | JPG or PNG |
 | Edges | only the note, with nothing around it |
 | Back | optional; without it the front is on both sides |
+
+[![Guide: how to add a note, and the picture sizes](docs/add-your-own.jpg)](docs/add-your-own.jpg)
 
 You can add up to 24 notes, or fewer if your browser runs out of space. The pictures are made smaller and saved in this browser only. Another browser or computer does not have them, and clearing the browser's data removes them.
 
