@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.3.0
+
+New: **a version for computers without a graphics card**, `money-rain-cpu.html`. The pile is a photograph of the 3D scene, and only the falling notes and coins are drawn, by the processor.
+
+Much less work for the graphics chip, with the same picture: about 60 pictures a second also on fast screens (120 Hz and more), and the blur no longer calculates parts that cannot be seen.
+
 ## 2.2.0
 
 Help for adding your own money, right in Settings: the button **Add your own money** at the top takes you there, with the picture size, shape and file type.

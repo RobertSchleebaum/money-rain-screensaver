@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Money Rain</title>
+<style>/*STYLE*/</style>
+</head>
+<body>
+<div id="ui">
+  <button id="gear" type="button" aria-expanded="false" aria-controls="panel"><span data-t="settings"></span> <kbd>S</kbd></button>
+  <section id="panel" data-label="panel" hidden>
+    <button id="tomoney" type="button"><span aria-hidden="true">＋</span> <span data-t="addmoney"></span></button>
+    <h2 data-t="scene"></h2>
+    <div id="scenes" role="group" data-label="scene"></div>
+    <div id="controls"></div>
+    <div id="currencies"><h2 data-t="currencies"></h2>
+    <div id="money"></div></div>
+    <div id="mine"></div>
+    <label id="language"><span data-t="language"></span><select id="lang"></select></label>
+    <details id="about"><summary data-t="about"></summary><p><strong id="version">Money Rain</strong> · CPU · MIT · <a href="https://github.com/RobertSchleebaum/money-rain-screensaver" target="_blank" rel="noopener noreferrer">GitHub ↗</a></p></details>
+    <footer><button id="reset" type="button" data-t="reset"></button><button id="done" type="button" data-t="done"></button></footer>
+  </section>
+</div>
+<script src="scans.js"></script>
+<script src="cpu-pictures.js"></script>
+<script src="lang.js"></script>
+<script src="mymoney.js"></script>
+<script>
+"use strict";
+/* MONEY RAIN FOR COMPUTERS WITHOUT A GRAPHICS CARD. No WebGL: the pile is a photograph of the real 3D scene (cpu/make.mjs), and only the falling
+   notes and coins are drawn, with plain 2D pictures. The camera of each photograph is stored with it, so what falls lands in the right place. */
+const LIMITS = { falling: [.2, 2.5], gold: [0, 2.5], speed: [.3, 2], bright: [.4, 1.3], care: [0, 1] }, SCENES = Object.keys(CPU_PICTURES), DEFAULTS = { lang: "auto", scene: "studio", falling: 1, gold: 1, speed: 1, bright: 1, care: 1, off: [] };
+function tidy(raw) { const o = raw && typeof raw === "object" ? raw : {}, c = { ...DEFAULTS, off: [] }; for (const k in LIMITS) if (typeof o[k] === "number" && Number.isFinite(o[k])) c[k] = Math.max(LIMITS[k][0], Math.min(LIMITS[k][1], o[k]));
+  if (SCENES.includes(o.scene)) c.scene = o.scene; if (o.lang === "auto" || (typeof o.lang === "string" && Object.hasOwn(LANGS, o.lang))) c.lang = o.lang; if (Array.isArray(o.off)) c.off = o.off.filter(k => typeof k === "string").slice(0, 40); return c; }
+let saved = null; try { saved = JSON.parse(localStorage.getItem("moneycpu")); } catch (e) { /* storage blocked or damaged: defaults */ }
+const CFG = tidy(saved); useLang(CFG.lang);
+const TAU = Math.PI * 2, rand = (a, b) => a + (b - a) * Math.random(), clamp = (v, a, b) => Math.max(a, Math.min(b, v)), smooth = (a, b, x) => { const u = clamp((x - a) / (b - a), 0, 1); return u * u * (3 - 2 * u); };
+const heap = (x, z) => 1.4 * Math.exp(-(x * x / 17.64 + z * z / 12.96)), LIGHT = [-.344, .901, -.265];
+
+// ---- pictures: every note side in several brightnesses and two sizes, made once ----
+const LEVELS = 8, NW = 1.7;
+const KINDS = [...Object.keys(SCANS).filter(k => !k.startsWith("mine")).map(k => ({ id: k.replace(/\d+$/, ""), scan: k, asp: k.startsWith("cat") ? 2.098 : 2.226 })), ...MY_NOTES.map(d => ({ id: d.id, scan: d.scan, asp: d.asp, name: d.name, sym: d.sym, mid: d.mid, flat: !!d.stiff }))];
+const PICKS = [{ id: "aurel", name: "Aurel", sym: "A", mid: "#1f3b52" }, { id: "cat", sym: "福", mid: "#b8201c" }, ...KINDS.filter((d, i) => d.name && KINDS.findIndex(e => e.id === d.id) === i)];
+const canvas = (w, h, f) => { const e = document.createElement("canvas"); e.width = w; e.height = h; f(e.getContext("2d"), w, h); return e; };
+const load = async src => { const i = new Image(); i.src = src; await i.decode(); return i; };
+const tone = k => { const v = .16 + .92 * k / (LEVELS - 1); return `rgb(${Math.min(255, 262 * v) | 0},${Math.min(255, 244 * v) | 0},${Math.min(255, 206 * v) | 0})`; };
+const shades = im => [320, 128].map(w => { const h = Math.round(w * im.height / im.width); return Array.from({ length: LEVELS }, (_, k) => canvas(w, h, c => { c.imageSmoothingQuality = "high"; c.drawImage(im, 0, 0, w, h); c.globalCompositeOperation = "multiply"; c.fillStyle = tone(k); c.fillRect(0, 0, w, h); })); });
+const coinFace = side => canvas(96, 96, c => { const g = c.createLinearGradient(10, 0, 86, 96); ["#fff0b0", "#f0b53c", "#c8861c", "#f6cf62", "#a5670f"].forEach((k, i) => g.addColorStop(i / 4, k)); c.fillStyle = g; c.beginPath(); c.arc(48, 48, 47, 0, TAU); c.fill(); c.strokeStyle = "#8a5610"; c.lineWidth = 2.5; c.beginPath(); c.arc(48, 48, 40, 0, TAU); c.stroke(); c.fillStyle = "#8a5610"; c.textAlign = "center"; c.textBaseline = "middle";
+  if (side) { c.font = "bold 40px serif"; c.fillText("1", 48, 40); c.font = "bold 17px serif"; c.fillText("OZ", 48, 66); } else { c.beginPath(); c.ellipse(48, 62, 13, 16, 0, 0, TAU); c.fill(); c.beginPath(); c.arc(48, 37, 11, 0, TAU); c.fill(); for (const e of [-1, 1]) { c.beginPath(); c.moveTo(48 + e * 11, 36); c.lineTo(48 + e * 10, 20); c.lineTo(48 + e * 2, 28); c.fill(); } c.strokeStyle = "#8a5610"; c.lineWidth = 5; c.beginPath(); c.arc(64, 64, 10, -.9, 2.2); c.stroke(); } });
+const FACES = [coinFace(0), coinFace(1)], EDGE = canvas(96, 96, c => { c.fillStyle = "#7a4a0c"; c.beginPath(); c.arc(48, 48, 47, 0, TAU); c.fill(); });
+
+// ---- the stage ----
+const stage = document.createElement("canvas"), g = stage.getContext("2d", { alpha: false }); document.body.prepend(stage);
+const photos = {}; let W = 1, H = 1, scale = 1, time = 0, M = null, V = { k: 1, x: 0, y: 0 }, quality = 1;
+function resize() { const w = Math.min(1600, innerWidth) * quality; stage.width = Math.round(w); stage.height = Math.round(w * innerHeight / innerWidth); W = stage.width; H = stage.height; }
+addEventListener("resize", () => { resize(); if (still) draw(); });
+function view() { const c = CFG.care, im = photos[CFG.scene]; if (!im) return false; M = CPU_PICTURES[CFG.scene].camera; const k = Math.max(W / im.width, H / im.height) * 1.06, sx = im.width * k - W, sy = im.height * k - H;      // the picture is a little larger than the screen and wanders slowly: easier on OLED screens
+  V = { w: im.width * k, h: im.height * k, x: -sx / 2 - Math.min(sx / 2, W * .03) * c * Math.sin(time / 47), y: -sy / 2 - sy / 2 * c * Math.sin(time / 31) }; return true; }
+function project(x, y, z, o) { const w = M[3] * x + M[7] * y + M[11] * z + M[15]; o[0] = V.x + ((M[0] * x + M[4] * y + M[8] * z + M[12]) / w + 1) / 2 * V.w; o[1] = V.y + (1 - (M[1] * x + M[5] * y + M[9] * z + M[13]) / w) / 2 * V.h; o[2] = w; return o; }
+
+// ---- falling money ----
+let notes = [], coins = [], kinds = [];
+const place = () => { const far = Math.random() < .35, a = rand(0, TAU), r = Math.sqrt(-2 * Math.log(1 - Math.random() * .97)); return far ? [rand(-11, 11), rand(-8, 6.5)] : [Math.cos(a) * r * 3, clamp(Math.sin(a) * r * 2.6, -9, 7)]; };
+function newNote(first) { const [x, z] = place(), k = kinds[Math.random() * kinds.length | 0]; return { k, x, z, y: first ? rand(1.5, 13) : rand(10.5, 13), v: rand(.85, 1.5), yaw: rand(0, TAU), turn: rand(-.5, .5), p: rand(0, TAU), q: rand(.9, 1.7), tip: rand(.35, .95), c: k.flat ? 0 : rand(-.7, .7), roll: Math.random() < .5 ? 0 : Math.PI, rest: 0 }; }
+function newCoin(first) { const [x, z] = place(); return { x, z, y: first ? rand(2, 14) : rand(11, 16), vx: 0, vz: 0, vy: -2, a: rand(0, TAU), s: rand(3, 9), yaw: rand(0, TAU), rest: 0 }; }
+function deal() { const on = KINDS.filter(d => !CFG.off.includes(d.id) && d.art && (CFG.scene !== "cat" || d.id === "cat" )); kinds = on.length ? on : KINDS.filter(d => d.art); notes = Array.from({ length: Math.round(58 * CFG.falling) }, () => newNote(true)); coins = Array.from({ length: Math.round(9 * CFG.gold) }, () => newCoin(true)); }
+function step(dt) {
+  for (let i = notes.length; i--;) { const n = notes[i]; if (n.rest) { n.rest += dt; if (n.rest > 13) notes.splice(i, 1); continue; } n.p += n.q * dt; n.yaw += n.turn * dt; n.y -= n.v * dt * (1 + .35 * Math.sin(n.p * 2)); n.x += Math.cos(n.yaw) * Math.sin(n.p) * .55 * dt; n.z += Math.sin(n.yaw) * Math.sin(n.p) * .4 * dt; const h = heap(n.x, n.z) + .13; if (n.y <= h) { n.y = h; n.rest = .001; notes.push(newNote()); } }      // the next one starts as soon as one has landed, so the rain never pauses
+  for (let i = coins.length; i--;) { const c = coins[i]; if (c.rest) { c.rest += dt; if (c.rest > 9) { coins.splice(i, 1); } continue; } c.vy -= 7.5 * dt; c.x += c.vx * dt; c.z += c.vz * dt; c.y += c.vy * dt; c.a += c.s * dt; const h = heap(c.x, c.z) + .16; if (c.y < h && c.vy < 0) { c.y = h; if (c.vy > -2.2) { c.rest = .001; c.a = Math.round(c.a / Math.PI) * Math.PI; if (!c.extra) coins.push(newCoin()); } else { c.vy *= -.3; c.vx = c.vx * .5 + rand(-.6, .6); c.vz *= .5; c.s *= .6; } } }
+}
+function toss(px, py) { const o = [0, 0, 0]; let best = [0, 0], d = 1e9; for (let x = -9; x <= 9; x += .6) for (let z = -7; z <= 6.5; z += .6) { project(x, heap(x, z), z, o); const e = (o[0] - px) ** 2 + (o[1] - py) ** 2; if (e < d) { d = e; best = [x, z]; } }      // a handful of coins jumps up where you click
+  for (let i = 0; i < 16 && coins.length < 160; i++) { const a = rand(0, TAU), s = rand(.4, 2.2); coins.push({ ...newCoin(), extra: true, x: best[0], z: best[1], y: heap(...best) + .3, vx: Math.cos(a) * s, vz: Math.sin(a) * s, vy: rand(4, 7.5) }); } }
+
+// A note is a bent strip, cut into a few upright slices. Each slice is the flat picture, slanted into place, in the brightness its tilt calls for.
+const A = [0, 0, 0], B = [0, 0, 0], C = [0, 0, 0], P0 = [], P1 = []; for (let i = 0; i < 9; i++) { P0.push([0, 0, 0]); P1.push([0, 0, 0]); }
+function drawNote(n) {
+  const h = heap(n.x, n.z), down = n.rest ? 0 : smooth(0, 1.6, n.y - h - .13), sl = [-2 * n.x / 17.64 * h, -2 * n.z / 12.96 * h], tip = Math.sin(n.p) * n.tip * down, nod = Math.cos(n.p * .8) * .5 * down, cy = Math.cos(n.yaw), sy = Math.sin(n.yaw);
+  // axes: X along the note, Z across it, Y its upper face
+  let X = [cy * Math.cos(tip), Math.sin(tip) + (sl[0] * cy + sl[1] * sy) * (1 - down), sy * Math.cos(tip)], Z = [-sy * Math.cos(nod), Math.sin(nod) + (-sl[0] * sy + sl[1] * cy) * (1 - down), cy * Math.cos(nod)]; if (n.roll) Z = Z.map(v => -v);
+  const lx = Math.hypot(...X), lz = Math.hypot(...Z); X = X.map(v => v / lx); Z = Z.map(v => v / lz); const Y = [Z[1] * X[2] - Z[2] * X[1], Z[2] * X[0] - Z[0] * X[2], Z[0] * X[1] - Z[1] * X[0]];
+  project(n.x, n.y, n.z, A); if (A[2] < 3) return; const px = NW / A[2] * M[5] * V.h / 2; if (A[0] < -px || A[0] > W + px || A[1] < -px || A[1] > H + px) return;
+  const c = n.c * (.35 + .65 * down) + .45 * Math.sin(n.p * 1.7) * down * (n.k.flat ? 0 : 1), K = Math.abs(c) < .05 ? 1 : px > 90 ? 8 : 5, hz = NW / n.k.asp / 2, small = px < 150 ? 1 : 0; g.globalAlpha = n.rest ? 1 - smooth(10, 13, n.rest) : 1;
+  for (let i = 0; i <= K; i++) { const u = (i / K - .5) * NW, a = c * u, lx = Math.abs(c) < .05 ? u : Math.sin(a) / c, ly = Math.abs(c) < .05 ? 0 : (1 - Math.cos(a)) / c, x = n.x + X[0] * lx + Y[0] * ly, y = n.y + X[1] * lx + Y[1] * ly, z = n.z + X[2] * lx + Y[2] * ly; project(x - Z[0] * hz, y - Z[1] * hz, z - Z[2] * hz, P0[i]); project(x + Z[0] * hz, y + Z[1] * hz, z + Z[2] * hz, P1[i]); }
+  const cone = 1 - .72 * smooth(4, 11, Math.hypot(n.x + .28 * (n.y - 1), n.z));      // the lamp shines on the middle
+  for (let i = 0; i < K; i++) { const p = P0[i], q = P0[i + 1], r = P1[i], s = P1[i + 1], ax = (q[0] - p[0] + s[0] - r[0]) / 2, ay = (q[1] - p[1] + s[1] - r[1]) / 2, bx = (r[0] - p[0] + s[0] - q[0]) / 2, by = (r[1] - p[1] + s[1] - q[1]) / 2, face = ax * by - ay * bx; if (Math.abs(face) < .4) continue;
+    const a = c * ((i + .5) / K - .5) * NW, N = [0, 1, 2].map(j => Y[j] * Math.cos(a) - X[j] * Math.sin(a)), lit = (N[0] * LIGHT[0] + N[1] * LIGHT[1] + N[2] * LIGHT[2]) * (face > 0 ? 1 : -1), art = n.k.art[face > 0 ? 0 : 1][small][clamp(Math.round((.30 + .72 * (lit > 0 ? lit : -lit * .45)) * cone * (LEVELS - 1)), 0, LEVELS - 1)];
+    const w = art.width / K, sign = face > 0 ? 1 : -1, x0 = face > 0 ? i * w : art.width - i * w, over = Math.min(w, K > 1 ? w * .7 / Math.max(1, Math.hypot(ax, ay)) : 0), sx = face > 0 ? x0 : x0 - w, mx = (p[0] + q[0] + r[0] + s[0]) / 4, my = (p[1] + q[1] + r[1] + s[1]) / 4, Hh = art.height, ma = sign * ax / w, mb = sign * ay / w, mc = bx / Hh, md = by / Hh, cx = sx + w / 2;
+    g.setTransform(ma, mb, mc, md, mx - ma * cx - mc * Hh / 2, my - mb * cx - md * Hh / 2); const l = Math.max(0, sx - over), e = Math.min(art.width, sx + w + over); g.drawImage(art, l, 0, e - l, Hh, l, 0, e - l, Hh); }
+}
+function drawCoin(c) {
+  const s = Math.sin(c.a), k = Math.cos(c.a), cy = Math.cos(c.yaw), sy = Math.sin(c.yaw), R = .27, N = [-s * sy, k, s * cy], up = [k * -sy, -s, k * cy]; project(c.x, c.y, c.z, A); if (A[2] < 3) return;
+  project(c.x + cy * R, c.y, c.z + sy * R, B); project(c.x + up[0] * R, c.y + up[1] * R, c.z + up[2] * R, C); const ax = B[0] - A[0], ay = B[1] - A[1], bx = C[0] - A[0], by = C[1] - A[1], top = ax * by - ay * bx > 0; project(c.x + N[0] * .07, c.y + N[1] * .07, c.z + N[2] * .07, B); const f = top ? 1 : -1, dx = (B[0] - A[0]) * f, dy = (B[1] - A[1]) * f;
+  g.globalAlpha = c.rest ? 1 - smooth(7, 9, c.rest) : 1; for (let i = 0; i < 3; i++) { g.setTransform(ax / 48, ay / 48, bx / 48, by / 48, A[0] + dx * i / 2 - ax - bx, A[1] + dy * i / 2 - ay - by); g.drawImage(i < 2 ? EDGE : FACES[top ? 1 : 0], 0, 0); }
+}
+const dust = Array.from({ length: 70 }, () => [rand(-9, 9), rand(0, 10), rand(-7, 7), rand(0, TAU)]); let touched = 0, cost = 0;
+function draw() {
+  if (!view()) return; g.globalAlpha = 1; g.setTransform(1, 0, 0, 1, 0, 0); g.imageSmoothingQuality = "low"; g.drawImage(photos[CFG.scene], V.x, V.y, V.w, V.h);
+  const all = [...notes.map(n => [n.rest ? 1e3 : project(n.x, n.y, n.z, A)[2], n, drawNote]), ...coins.map(c => [c.rest ? 999 : project(c.x, c.y, c.z, A)[2], c, drawCoin])].sort((a, b) => b[0] - a[0]); for (const [, o, f] of all) f(o);
+  g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = "#ffe2a0"; for (const d of dust) { project(d[0], (d[1] + time * .05 * (1 + d[3] / TAU)) % 10, d[2], A); g.globalAlpha = .25 + .25 * Math.sin(time * .8 + d[3]); const q = W / 1100; g.fillRect(A[0], A[1], q, q); }
+  const dim = (CFG.bright < 1 ? 1 - CFG.bright : 0) + .45 * CFG.care * smooth(300, 600, time - touched) * CFG.bright; if (dim > 0) { g.globalAlpha = dim; g.fillStyle = "#000"; g.fillRect(0, 0, W, H); } if (CFG.bright > 1) { g.globalAlpha = (CFG.bright - 1) * .5; g.globalCompositeOperation = "overlay"; g.fillStyle = "#fff"; g.fillRect(0, 0, W, H); g.globalCompositeOperation = "source-over"; } g.globalAlpha = 1;
+}
+// 30 pictures a second are enough for slowly falling paper. If one takes too long, the next ones get fewer pixels.
+const still = matchMedia("(prefers-reduced-motion: reduce)").matches; let last = 0, paused = false, frames = 0;
+function loop(now) { requestAnimationFrame(loop); const raw = now - last; if (raw < 31) return; last = now; if (paused) return; const dt = Math.min(raw, 100) / 1000; time += dt; step(dt * CFG.speed); const t0 = performance.now(); draw(); cost += (performance.now() - t0 - cost) * .05; if (++frames % 90 === 0 && (cost > 20 || (raw > 60 && raw < 400)) && quality > .5) { quality *= .85; resize(); } }
+
+// ---- settings ----
+const panel = document.getElementById("panel"), gear = document.getElementById("gear"); let idle = 0, shut = 0;
+function wake() { touched = time; document.body.classList.add("awake"); clearTimeout(idle); idle = setTimeout(() => { if (panel.hidden) document.body.classList.remove("awake"); }, 2500); clearTimeout(shut); shut = setTimeout(() => showPanel(false, true), 180000); }
+function showPanel(on, quiet) { panel.hidden = !on; gear.setAttribute("aria-expanded", on); if (on) document.getElementById("tomoney").focus(); else if (panel.contains(document.activeElement)) document.activeElement.blur(); if (!quiet) wake(); else document.body.classList.remove("awake"); }
+function save() { try { localStorage.setItem("moneycpu", JSON.stringify(CFG)); } catch (e) { /* not saved, still applied */ } if (still) draw(); }
+async function setScene(s) { CFG.scene = s; if (!photos[s]) photos[s] = await load(CPU_PICTURES[s].src); if (CFG.scene !== s) return; deal(); save(); fillPanel(); }
+function fillPanel() {
+  const ui = document.getElementById("ui"); ui.dir = RTL.includes(langNow) ? "rtl" : "ltr"; ui.lang = langNow; for (const e of ui.querySelectorAll("[data-t]")) e.textContent = T(e.dataset.t); for (const e of ui.querySelectorAll("[data-label]")) e.setAttribute("aria-label", T(e.dataset.label));
+  const pick = document.getElementById("lang"); pick.replaceChildren(...["auto", ...Object.keys(LANGS)].map(k => { const o = document.createElement("option"); o.value = k; o.textContent = k === "auto" ? T("auto") : LANGS[k][0]; return o; })); pick.value = CFG.lang; pick.onchange = () => { CFG.lang = pick.value; useLang(CFG.lang); save(); fillPanel(); };
+  document.getElementById("scenes").replaceChildren(...SCENES.map(k => { const b = document.createElement("button"); b.type = "button"; b.textContent = T(k); b.setAttribute("aria-pressed", k === CFG.scene); b.onclick = () => setScene(k); return b; }));
+  document.getElementById("controls").replaceChildren(...Object.keys(LIMITS).map(k => { const [lo, hi] = LIMITS[k], l = document.createElement("label"), t = document.createElement("span"), v = document.createElement("output"), i = document.createElement("input"); t.textContent = T(k); Object.assign(i, { type: "range", min: lo, max: hi, step: .05, value: CFG[k], name: k }); const show = () => { v.textContent = percent(CFG[k]); }; show(); i.oninput = () => { CFG[k] = +i.value; show(); if (k === "falling" || k === "gold") deal(); save(); }; l.append(t, v, i); return l; }));
+  document.getElementById("money").replaceChildren(...PICKS.map(d => { const l = document.createElement("label"), i = document.createElement("input"), s = document.createElement("i"), n = document.createElement("span"); Object.assign(i, { type: "checkbox", checked: !CFG.off.includes(d.id), name: d.id }); s.style.backgroundColor = d.mid; s.textContent = d.sym; n.textContent = d.name || T("catmoney"); i.onchange = () => { const off = PICKS.map(e => e.id).filter(e => e === d.id ? !i.checked : CFG.off.includes(e)); if (off.length === PICKS.length) { i.checked = true; return; } CFG.off = off; deal(); save(); }; l.append(i, s, n); return l; }));
+  const made = document.querySelector("meta[name=generator]"); if (made) document.getElementById("version").textContent = made.content; fillMine();
+}
+fillPanel(); try { if (sessionStorage.getItem("moneypanel")) { sessionStorage.removeItem("moneypanel"); showPanel(true); document.getElementById("mine").scrollIntoView(); } } catch (e) { /* storage blocked */ }
+document.getElementById("tomoney").onclick = () => { document.getElementById("help").open = true; document.getElementById("mine").scrollIntoView(); };
+document.getElementById("reset").onclick = () => { Object.assign(CFG, DEFAULTS, { off: [], lang: CFG.lang }); setScene(CFG.scene); }; document.getElementById("done").onclick = () => showPanel(false); gear.onclick = () => showPanel(panel.hidden);
+addEventListener("pointermove", wake); addEventListener("pointerdown", e => { wake(); if (!e.target.closest("#ui") && !e.button && M) toss(e.clientX / innerWidth * W, e.clientY / innerHeight * H); });
+addEventListener("keydown", e => { if (e.ctrlKey || e.metaKey || e.altKey) return; const raw = (e.key || "").toLowerCase(), k = raw.length === 1 && !/[a-z]/.test(raw) && /^Key[A-Z]$/.test(e.code) ? e.code[3].toLowerCase() : raw; touched = time; if (e.target.tagName === "SELECT" && k !== "escape") return;
+  if (k === "s") return showPanel(panel.hidden); if (k === "escape") return showPanel(false); if (e.target.closest && e.target.closest("#panel")) return;
+  if (k === "n" && !e.repeat) setScene(SCENES[(SCENES.indexOf(CFG.scene) + 1) % SCENES.length]); if (k === "b" && !e.repeat && M) toss(W * rand(.3, .7), H * rand(.6, .8)); if (k === "f") { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen().catch(() => { }); } if (e.code === "Space") { paused = !paused; e.preventDefault(); } });
+resize();
+Promise.all(KINDS.map(async d => { try { const s = SCANS[d.scan], a = shades(await load(s.front)); d.art = [a, s.back === s.front ? a : shades(await load(s.back))]; } catch (e) { /* a damaged picture of the user's: left out */ } })).then(() => setScene(CFG.scene)).then(() => { if (still) draw(); else requestAnimationFrame(loop); window.__ready = true; });
+</script>
+</body>
+</html>

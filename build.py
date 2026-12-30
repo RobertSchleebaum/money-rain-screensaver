@@ -25,15 +25,20 @@ def scans(folders):
     return "window.SCANS = " + json.dumps(out) + ";\n", len(out)
 
 
-def page(scan_js):
-    html = (HERE / "index.html").read_text()
+def cpu_pictures():      # the photographs for the version without a graphics card, see cpu/make.mjs
+    cams = json.loads((HERE / "cpu" / "cameras.json").read_text()) if (HERE / "cpu" / "cameras.json").exists() else {}
+    return "window.CPU_PICTURES = " + json.dumps({k: {"camera": m, "src": "data:image/jpeg;base64," + base64.b64encode((HERE / "cpu" / "pictures" / f"{k}.jpg").read_bytes()).decode()} for k, m in cams.items()}) + ";\n"
+
+
+def page(name, scripts):
+    html = (HERE / name).read_text().replace("/*STYLE*/", re.search(r"<style>(.*?)</style>", (HERE / "index.html").read_text(), re.S)[1])
     for n, line in enumerate(html.splitlines(), 1):      # a // comment at the end of a shader string swallows what is joined on after it (black picture)
         if re.search(r"[;}]\s*//[^`]*`;?\s*$", line):
-            raise SystemExit(f"index.html:{n}: shader string ends in a comment")
-    for name in SCRIPTS:
+            raise SystemExit(f"{name}:{n}: shader string ends in a comment")
+    for name, made in scripts.items():
         tag = f'<script src="{name}"></script>'
         assert html.count(tag) == 1, tag
-        code = scan_js if name == "scans.js" else (HERE / name).read_text()
+        code = made or (HERE / name).read_text()
         assert "<!--" not in code, name
         html = html.replace(tag, "<script>" + code.replace("</script", "<\\/script") + "</script>")
     # Only exactly these scripts and styles may run, and nothing may be loaded from or sent to anywhere.
@@ -49,15 +54,18 @@ def build():
     if extra:
         raise SystemExit(f"notes/ holds something that is not our own artwork: {', '.join(extra)}")
     js, n = scans(OURS)
-    html = page(js)
-    assert "/home/" not in re.sub(r"base64,[A-Za-z0-9+/=]+", "", html), "a path from this computer is in the page"
+    pages = {"money-rain.html": page("index.html", {s: js if s == "scans.js" else None for s in SCRIPTS})}
+    pages["money-rain-cpu.html"] = page("cpu.html", {"scans.js": js, "cpu-pictures.js": cpu_pictures(), "lang.js": None, "mymoney.js": None})
+    for html in pages.values():
+        assert "/home/" not in re.sub(r"base64,[A-Za-z0-9+/=]+", "", html), "a path from this computer is in the page"
     name = f"money-rain-{VERSION}"
     dist = HERE / "dist"
     out = dist / name
     if out.exists():
         shutil.rmtree(out)
     out.mkdir(parents=True)
-    (out / "money-rain.html").write_text(html)
+    for f, html in pages.items():
+        (out / f).write_text(html)
     for f in ("README.md", "LICENSE", "THIRD-PARTY-NOTICES.md", "PRIVACY.md", "CHANGELOG.md", "install.sh", "uninstall.sh", "icon.png"):
         shutil.copyfile(HERE / "release" / f, out / f)
     files = sorted(p for p in out.iterdir())

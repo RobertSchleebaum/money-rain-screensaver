@@ -90,9 +90,9 @@ function tidy(raw) { const o = raw && typeof raw === "object" ? raw : {}, c = { 
   if (Array.isArray(o.off)) c.off = [...new Set(o.off.filter(k => typeof k === "string"))].slice(0, 40); return c; }
 let saved = null; try { saved = JSON.parse(localStorage.getItem("money")); } catch (e) { /* storage blocked or damaged: defaults */ }
 const CFG = tidy(saved); if (CFG.scene === "own" && !OWN) CFG.scene = "studio"; useLang(CFG.lang);
-const GPU = (() => { const g = document.createElement("canvas").getContext("webgl2"); if (!g) return null; const max = g.getParameter(g.MAX_TEXTURE_SIZE), x = g.getExtension("WEBGL_lose_context"); if (x) x.loseContext(); return { max }; })();
+const GPU = (() => { const g = document.createElement("canvas").getContext("webgl2"); if (!g) return null; const max = g.getParameter(g.MAX_TEXTURE_SIZE), i = g.getExtension("WEBGL_debug_renderer_info"), soft = /swiftshader|llvmpipe|softpipe|basic render/i.test(i ? g.getParameter(i.UNMASKED_RENDERER_WEBGL) : ""), x = g.getExtension("WEBGL_lose_context"); if (x) x.loseContext(); return soft ? null : { max }; })();      // soft: the processor would have to draw it all, about one picture a second
 if (!GPU) {      // say so instead of a black page
-  const p = document.createElement("p"); p.className = "nogl"; p.textContent = T("nogl"); p.dir = RTL.includes(langNow) ? "rtl" : "ltr"; document.body.style.cursor = "auto"; document.body.replaceChildren(p);
+  const p = document.createElement("p"); p.className = "nogl"; p.textContent = T("nogl"); p.dir = RTL.includes(langNow) ? "rtl" : "ltr"; document.body.style.cursor = "auto"; const a = document.createElement("a"); a.href = "money-rain-cpu.html"; a.textContent = "Money Rain CPU →"; a.style.color = "#f0c060"; p.append(document.createElement("br"), a); document.body.replaceChildren(p);
   throw new Error("WebGL2 unavailable");
 }
 function mulberry32(a) {
@@ -462,10 +462,11 @@ const pPre = pass({ ...lens, t: { value: rtScene.texture }, px: { value: new THR
     for (int y = 0; y < 4; y++) for (int x = 0; x < 4; x++) { vec2 p = v + (vec2(float(x), float(y)) - 1.5) * 1.5 * px; vec3 c = min(texture2D(t, p).rgb, vec3(6.));
       float k = max(0., 1. - abs(coc(p) - me) * 5.) + .001; k /= 1. + .4 * max(c.r, max(c.g, c.b)); s += c * k; w += k; }
     gl_FragColor = vec4(s / w, me); }`);
+// Samples further out than the blur reaches (.5 uBlur, soft edge .16) weigh nothing, so the loop stops there: same picture, at the default a tenth of the work.
 const pDof = pass({ ...lens, t: { value: rtScene.texture }, pre: { value: rtPre.texture }, px: { value: new THREE.Vector2() } }, COC + `uniform sampler2D t, pre; uniform vec2 px;
   void main(){ float me = abs(coc(v)); vec3 s = mix(min(texture2D(t, v).rgb, vec3(6.)), texture2D(pre, v).rgb, smoothstep(.03, .16, me)); float w = 1., near = 0.;
     float j = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715))));
-    for (int i = 1; i <= 56; i++) { float r = sqrt((float(i) - j) / 56.), a = float(i) * 2.39996 + j * 6.28318; vec2 p = v + vec2(cos(a), sin(a)) * r * uMax * px; float c = coc(p), k = c < 0. ? -c : min(c, me + .02);
+    for (int i = 1; i <= 56; i++) { float r = sqrt((float(i) - j) / 56.); if (r > .5 * uBlur + .16) break; float a = float(i) * 2.39996 + j * 6.28318; vec2 p = v + vec2(cos(a), sin(a)) * r * uMax * px; float c = coc(p), k = c < 0. ? -c : min(c, me + .02);
       float m = smoothstep(r - .16, r + .10, k); vec4 q = texture2D(pre, p); s += mix(min(texture2D(t, p).rgb, vec3(6.)), q.rgb, smoothstep(.03, .16, min(k, abs(q.a)))) * m; w += m; if (c < 0.) near += m; }
     gl_FragColor = vec4(s / w, clamp(near / 56. * 2.6, 0., 1.)); }`);
 const pBright = pass({ t: { value: rtDof.texture } }, "uniform sampler2D t; void main(){ vec3 c = texture2D(t, v).rgb; float l = max(c.r, max(c.g, c.b)); gl_FragColor = vec4(c * smoothstep(.9, 2.4, l), 1.); }");
@@ -522,8 +523,16 @@ function frame3d(t) {
 }
 let calls = 0, tris = 0, fps = 0, n = 0, acc = 0, slow = 0;      // slow: measurements in a row under 40 fps; one alone may just be a scene being built
 const stats = document.getElementById("stats"); stats.hidden = !Q.has("stats");
+// Screens with 120, 165 or 240 Hz would make the graphics chip draw far more pictures than anyone can see. So only every 2nd, 3rd ... refresh is drawn,
+// whichever comes closest to 60 a second. Whole steps keep the movement even.
+let every = 1, tick = 0, lastTick = 0; const ticks = [];
+function skipTick(now) {
+  if (lastTick) ticks.push(now - lastTick); lastTick = now;
+  if (ticks.length >= 40) { const ms = ticks.sort((a, b) => a - b)[20]; ticks.length = 0; every = Math.max(1, Math.min(8, Math.round(1000 / 60 / ms))); }
+  return ++tick % every !== 0;
+}
 function loop(now) {
-  requestAnimationFrame(loop);
+  requestAnimationFrame(loop); if (skipTick(now)) return;
   const raw = (now - last) / 1000; last = now; if (paused) return;
   { const dt = Math.min(raw, .05) * CFG.speed; time += dt; runCoins(dt); runBombs(dt); runTwister(dt); } frame3d(time); if (raw > 1) return; n++; acc += raw;      // back from a hidden tab: not a slow GPU
  

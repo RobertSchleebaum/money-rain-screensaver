@@ -8,7 +8,9 @@ A 3D screensaver: banknotes flutter down onto a mountain of cash and gold. One f
 
 **Start:** download the zip from this project's Releases page, unpack it, open `money-rain.html` in a current web browser and press **F** for fullscreen. Tested in Chromium on Linux; Chrome, Edge, Firefox and Safari should work but have not been tested yet. It needs a graphics chip with WebGL 2.
 
-**Linux app launcher entry (optional):** run `./install.sh` from the unpacked zip; `./uninstall.sh` removes it again. It copies two files into your home folder and needs no administrator rights.
+**No graphics card?** Open `money-rain-cpu.html` instead. It lets the processor do the drawing: the pile is a photograph of the 3D scene, and only the falling notes and coins move. Your own money falls there too, but the pile always shows the built-in money, and there is no tornado, volcano or own background.
+
+**Linux app launcher entry (optional):** run `./install.sh` from the unpacked zip; `./uninstall.sh` removes it again. It copies three files into your home folder and needs no administrator rights.
 
 Money Rain is a page you open. It does not start by itself when the computer is idle.
 
@@ -85,6 +87,7 @@ python3 build.py
 It needs only Python 3 and writes `dist/money-rain-<version>/` and the zip. The same sources give the same zip.
 
 - `index.html` and the `.js` files next to it: the program. `three.min.js` is three.js, everything else is our own.
+- `cpu.html`: the version without a graphics card. `cpu/make.mjs` photographs the 3D scene for it; run it again after changing the look of the pile.
 - `notes/`: the artwork of the notes, drawn by `aurelnotes/` and `catnotes/`.
 - `release/`: the files that go into the zip next to the page.
 
@@ -92,6 +95,7 @@ Tests need Node.js and [Playwright](https://playwright.dev) (`npm install playwr
 
 ```sh
 node test-coins.mjs
+node test-cpu.mjs
 node test-release.mjs
 ```
 

@@ -4,7 +4,9 @@ A 3D screensaver: banknotes flutter down onto a mountain of cash and gold. One f
 
 **Start:** open `money-rain.html` in a current web browser and press **F** for fullscreen. Tested in Chromium on Linux; Chrome, Edge, Firefox and Safari should work but have not been tested yet. It needs a graphics chip with WebGL 2.
 
-**Linux app launcher entry (optional):** run `./install.sh`; `./uninstall.sh` removes it again. It copies two files into your home folder and needs no administrator rights.
+**No graphics card?** Open `money-rain-cpu.html` instead. It lets the processor do the drawing: the pile is a photograph of the 3D scene, and only the falling notes and coins move. Your own money falls there too, but the pile always shows the built-in money, and there is no tornado, volcano or own background.
+
+**Linux app launcher entry (optional):** run `./install.sh`; `./uninstall.sh` removes it again. It copies three files into your home folder and needs no administrator rights.
 
 Money Rain is a page you open. It does not start by itself when the computer is idle.
 
