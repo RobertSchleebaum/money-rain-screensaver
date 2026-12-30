@@ -15,6 +15,7 @@ Money Rain is a page you open. It does not start by itself when the computer is 
 - **8 backgrounds**, all made in code: studio, lucky cat, northern lights, sunset, outer space, deep sea, city at night, cherry blossom
 - **Your own background:** choose a picture of yours in Settings; it stays on your computer
 - **20 languages**, chosen automatically or in Settings: English, Deutsch, Français, Español, Português, Italiano, Nederlands, Polski, Svenska, Türkçe, Русский, Українська, 简体中文, 繁體中文, 日本語, 한국어, हिन्दी, العربية, Bahasa Indonesia, Tiếng Việt
+- **Our own gold:** Aurel coins with a sitting cat, and gold bars of the invented Bank of Avelmoor
 - **Rain or tornado**, coins with real physics, coin bombs to throw, and a volcano if you want one
 - **Screen care** for OLED screens: the view wanders and dims when nobody is there
 

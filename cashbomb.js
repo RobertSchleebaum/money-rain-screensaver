@@ -38,8 +38,8 @@ function puff(x, y, z, vx, vy, vz, o) { if (puffs.length >= PUFFS) puffs.shift()
 
 // ---- flying gold coins: lighter cousins of the coins in coins.js. They spin, bounce on the pile, lie flat, then sink into it ----
 const CHIPS = 4000, chips = [];
-const chipBase = new THREE.LatheGeometry([[0, -.03], [.86, -.03], [.9, -.05], [1, -.045], [1, .045], [.9, .05], [.86, .03], [0, .03]].map(p => new THREE.Vector2(p[0] * CR, p[1] * CR * 2.6)), 24);
-{ const p = chipBase.attributes.position, u = chipBase.attributes.uv; for (let i = 0; i < p.count; i++) u.setXY(i, p.getX(i) / CR / 2 + .5, p.getZ(i) / CR / 2 + .5); }
+const chipBase = new THREE.LatheGeometry([[0, -.03], [.86, -.03], [.9, -.05], [1, -.045], [1, -.044], [1, .044], [1, .045], [.9, .05], [.86, .03], [0, .03]].map(p => new THREE.Vector2(p[0] * CR, p[1] * CR * 2.6)), 24);
+coinSides(chipBase, 10);
 const chipGeo = new THREE.InstancedBufferGeometry(); chipGeo.index = chipBase.index; for (const k in chipBase.attributes) chipGeo.setAttribute(k, chipBase.attributes[k]);
 const chP = dyn(chipGeo, "iPos", 4, CHIPS), chQ = dyn(chipGeo, "iRot", 4, CHIPS);
 const chipMat = patch(coinMat.clone(), "chip", COIN_MOTION.replace("attribute vec3 iPos", "attribute vec4 iPos").replace("iPos + turn(iRot, p)", "iPos.xyz + turn(iRot, p * iPos.w)"), "coinAt(position, normal, mPos, mNrm);");
