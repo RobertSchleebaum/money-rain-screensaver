@@ -18,7 +18,10 @@
   #ui [lang] { overflow-wrap: anywhere; } #panel h2:first-child { margin-top: 0; }
   #language { display: grid; gap: 6px; margin: 20px 0 0; } #ui select { font: inherit; color: inherit; background: #171a13; border: 1px solid #4b4d3c; border-radius: 8px; padding: 8px 10px; width: 100%; }
   #legal { margin: 14px 0 0; font-size: 13px; color: #b8ae88; } .nogl { margin: 0; height: 100%; display: grid; place-items: center; text-align: center; padding: 0 10vw; box-sizing: border-box; font: 18px/1.5 system-ui, sans-serif; color: #d8cfa0; }
-  #money i.badge { background-size: cover; background-position: center; width: 26px; height: 26px; margin: -4px 4px; border-radius: 50%; }
+  #myscene { margin: -8px 0 18px; } #ui .file .hint { color: #b8ae88; font-size: 13px; } #myscene #ownsay:empty { display: none; } #ownsay { margin: 8px 0 0; font-size: 13px; color: #f0c060; }
+  #mine { margin-top: 22px; } #mine p { margin: 0 0 10px; font-size: 13px; color: #b8ae88; } #mine #minesay { margin: 8px 0 0; color: #f0c060; } .mynote { display: grid; grid-template-columns: 64px 1fr auto; align-items: center; gap: 10px; margin-bottom: 8px; } .mynote img { width: 64px; display: block; } .mynote span { min-width: 0; overflow-wrap: anywhere; } #ui .mynote button { padding: 4px 8px; font-size: 13px; }
+  .field { display: grid; gap: 4px; margin-bottom: 10px; } .field input { box-sizing: border-box; width: 100%; font: inherit; color: inherit; background: #171a13; border: 1px solid #4b4d3c; border-radius: 8px; padding: 7px 10px; } .flat { display: flex; gap: 10px; align-items: center; margin: 4px 0 12px; }
+  .file { position: relative; display: block; margin-bottom: 10px; background: #171a13; border: 1px dashed #6b6d55; border-radius: 8px; padding: 8px 12px; cursor: pointer; } .file:hover { border-color: #d9a93f; } .file:focus-within { outline: 2px solid #d9a93f; outline-offset: 2px; } .file input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; } .file small { display: block; color: #d9a93f; overflow-wrap: anywhere; }
   #scenes { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-bottom: 18px; } #ui #scenes button { padding: 8px 4px; font-size: 14px; } #ui #scenes [aria-pressed="true"] { border-color: #d9a93f; background: #3a3015; }
   #mode { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 18px; } #ui #mode [aria-pressed="true"] { border-color: #d9a93f; background: #3a3015; }
   #controls label { display: grid; grid-template-columns: 1fr auto; margin-bottom: 12px; } #controls input { grid-column: 1 / 3; width: 100%; margin: 6px 0 0; } output { color: #b8ae88; font-variant-numeric: tabular-nums; }
@@ -43,9 +46,11 @@ addEventListener("error", function (e) { window.__errs.push("uncaught: " + (e.me
     <div id="mode" role="group" data-label="mode"><button type="button" data-mode="rain" data-t="rain"></button><button type="button" data-mode="tornado"><span data-t="tornado"></span> <kbd>T</kbd></button></div>
     <h2 data-t="scene"></h2>
     <div id="scenes" role="group" data-label="scene"></div>
+    <div id="myscene"></div>
     <div id="controls"></div>
     <div id="currencies"><h2 data-t="currencies"></h2>
     <div id="money"></div></div>
+    <div id="mine"></div>
     <label id="language"><span data-t="language"></span><select id="lang"></select></label>
     <p id="legal" data-t="legal" hidden></p>
     <footer><button id="reset" type="button" data-t="reset"></button><button id="done" type="button" data-t="done"></button></footer>
@@ -54,6 +59,8 @@ addEventListener("error", function (e) { window.__errs.push("uncaught: " + (e.me
 <script src="three.min.js"></script>
 <script src="scans.js"></script>
 <script src="lang.js"></script>
+<script src="mymoney.js"></script>
+<script src="mybackground.js"></script>
 <script src="coins.js"></script>
 <script>
 "use strict";
@@ -70,7 +77,7 @@ const SEED = num("seed", Date.now() & 0xffff);
 const FALLING = Math.max(20, Math.min(4000, num("count", 700)));
 const FROZEN = Q.has("t");
 const LIMITS = { pile: [.4, 1.8], falling: [.2, 2.5], gold: [0, 2.5], eruptions: [0, 2.5], bits: [0, 2], speed: [.3, 2], bright: [.4, 1.6], care: [0, 1], blur: [0, 1], dist: [.6, 1.5] };
-const CHOICES = { mode: ["rain", "tornado"], scene: ["studio", "cat", "aurora", "sunset", "space", "ocean", "city", "blossom"], lang: ["auto", ...Object.keys(LANGS)] };
+const CHOICES = { mode: ["rain", "tornado"], scene: ["studio", "cat", "aurora", "sunset", "space", "ocean", "city", "blossom", "own"], lang: ["auto", ...Object.keys(LANGS)] };
 const DEFAULTS = { lang: "auto", mode: "rain", scene: "studio", pile: 1, falling: 1, gold: 1, eruptions: 0, care: 1, blur: .2, dist: 1, bits: 1, speed: 1, bright: 1, off: [] };
 // Saved settings are not trusted: only known keys, of the right kind and within the slider's range, are taken over.
 function tidy(raw) { const o = raw && typeof raw === "object" ? raw : {}, c = { ...DEFAULTS, off: [] };
@@ -78,7 +85,7 @@ function tidy(raw) { const o = raw && typeof raw === "object" ? raw : {}, c = { 
   for (const k in CHOICES) if (CHOICES[k].includes(o[k])) c[k] = o[k];
   if (Array.isArray(o.off)) c.off = [...new Set(o.off.filter(k => typeof k === "string"))].slice(0, 40); return c; }
 let saved = null; try { saved = JSON.parse(localStorage.getItem("money")); } catch (e) { /* storage blocked or damaged: defaults */ }
-const CFG = tidy(saved); useLang(CFG.lang);
+const CFG = tidy(saved); if (CFG.scene === "own" && !OWN) CFG.scene = "studio"; useLang(CFG.lang);
 const GPU = (() => { const g = document.createElement("canvas").getContext("webgl2"); if (!g) return null; const max = g.getParameter(g.MAX_TEXTURE_SIZE), x = g.getExtension("WEBGL_lose_context"); if (x) x.loseContext(); return { max }; })();
 if (!GPU) {      // say so instead of a black page
   const p = document.createElement("p"); p.className = "nogl"; p.textContent = T("nogl"); p.dir = RTL.includes(langNow) ? "rtl" : "ltr"; document.body.style.cursor = "auto"; document.body.replaceChildren(p);
@@ -96,40 +103,17 @@ const TAU = Math.PI * 2;
 const SW = 1024, SH = 464, GUT = 16, COLS = 2;
 // Only notes whose picture build.py packed exist; the published page has only our own artwork (ours, cat).
 const NOTES = [
-  { id: "w-usd", code: "USD", n: "88", sym: "$", paper: "#f2efe2", mid: "#2f8f86", scan: "worldusd", asp: 2.098, ours: 1 },
-  { id: "w-eur", code: "EUR", n: "58", sym: "", paper: "#f2efe2", mid: "#e0a020", scan: "worldeur", asp: 2.098, ours: 1 },
-  { id: "w-gbp", code: "GBP", n: "38", sym: "£", paper: "#f2efe2", mid: "#5b7fae", scan: "worldgbp", asp: 2.098, ours: 1 },
-  { id: "w-jpy", code: "JPY", n: "8800", sym: "¥", paper: "#f2efe2", mid: "#d65a4a", scan: "worldjpy", asp: 2.098, ours: 1 },
-  { id: "w-cny", code: "CNY", n: "168", sym: "¥", paper: "#f2efe2", mid: "#3f9a5c", scan: "worldcny", asp: 2.098, ours: 1 },
-  { id: "w-chf", code: "CHF", n: "28", sym: "Fr", paper: "#f2efe2", mid: "#7c869c", scan: "worldchf", asp: 2.098, ours: 1 },
-  { id: "w-cad", code: "CAD", n: "18", sym: "$", paper: "#f2efe2", mid: "#3f86ae", scan: "worldcad", asp: 2.098, ours: 1 },
-  { id: "w-aud", code: "AUD", n: "68", sym: "$", paper: "#f2efe2", mid: "#d4703a", scan: "worldaud", asp: 2.098, ours: 1 },
-  { id: "w-inr", code: "INR", n: "888", sym: "₹", paper: "#f2efe2", mid: "#c04a9a", scan: "worldinr", asp: 2.098, ours: 1 },
-  { id: "w-krw", code: "KRW", n: "88000", sym: "₩", paper: "#f2efe2", mid: "#6a78cc", scan: "worldkrw", asp: 2.098, ours: 1 },
-  { id: "w-brl", code: "BRL", n: "78", sym: "R$", paper: "#f2efe2", mid: "#1fa38a", scan: "worldbrl", asp: 2.098, ours: 1 },
-  { id: "w-mxn", code: "MXN", n: "188", sym: "$", paper: "#f2efe2", mid: "#d8488a", scan: "worldmxn", asp: 2.098, ours: 1 },
-  { id: "w-zar", code: "ZAR", n: "118", sym: "R", paper: "#f2efe2", mid: "#cc5a2a", scan: "worldzar", asp: 2.098, ours: 1 },
-  { id: "w-sek", code: "SEK", n: "138", sym: "kr", paper: "#f2efe2", mid: "#35a08c", scan: "worldsek", asp: 2.098, ours: 1 },
-  { id: "usd", code: "USD", n: "100", sym: "$", word: "DOLLARS", ink: "#1d3f2c", mid: "#4f7d59", paper: "#dfe5c9", tint: "#a9c39a", scan: "usd100", asp: 2.333 },
-  { id: "usd", code: "USD", n: "1", sym: "$", word: "DOLLAR", ink: "#1d3f2c", mid: "#4f7d59", paper: "#dfe5c9", tint: "#a9c39a", scan: "usd1", asp: 2.333 },
-  { id: "usd", code: "USD", n: "5", sym: "$", word: "DOLLARS", ink: "#1d3f2c", mid: "#4f7d59", paper: "#dfe5c9", tint: "#a9c39a", scan: "usd5", asp: 2.333 },
-  { id: "usd", code: "USD", n: "10", sym: "$", word: "DOLLARS", ink: "#1d3f2c", mid: "#4f7d59", paper: "#dfe5c9", tint: "#a9c39a", scan: "usd10", asp: 2.333 },
-  { id: "usd", code: "USD", n: "20", sym: "$", word: "DOLLARS", ink: "#1d3f2c", mid: "#4f7d59", paper: "#dfe5c9", tint: "#a9c39a", scan: "usd20", asp: 2.333 },
-  { id: "usd", code: "USD", n: "50", sym: "$", word: "DOLLARS", ink: "#1d3f2c", mid: "#4f7d59", paper: "#dfe5c9", tint: "#a9c39a", scan: "usd50", asp: 2.333 },
-  { id: "eur", code: "EUR", n: "5", sym: "€", paper: "#e4e0dc", mid: "#b86f2c", scan: "eur5", asp: 1.932 },
-  { id: "eur", code: "EUR", n: "10", sym: "€", paper: "#e4e0dc", mid: "#b86f2c", scan: "eur10", asp: 1.895 },
-  { id: "eur", code: "EUR", n: "20", sym: "€", paper: "#e4e0dc", mid: "#b86f2c", scan: "eur20", asp: 1.848 },
-  { id: "eur", code: "EUR", n: "50", sym: "€", paper: "#e4e0dc", mid: "#b86f2c", scan: "eur50", asp: 1.821 },
-  { id: "eur", code: "EUR", n: "100", sym: "€", paper: "#e4e0dc", mid: "#b86f2c", scan: "eur100", asp: 1.797 },
-  { id: "gbp", code: "GBP", n: "20", sym: "£", paper: "#f4f3f4", mid: "#7a5fa3", scan: "gbp20", asp: 1.904, stiff: 1 },
-  { id: "gbp", code: "GBP", n: "5", sym: "£", paper: "#f4f3f4", mid: "#7a5fa3", scan: "gbp5", asp: 1.923, stiff: 1 },
-  { id: "gbp", code: "GBP", n: "10", sym: "£", paper: "#f4f3f4", mid: "#7a5fa3", scan: "gbp10", asp: 1.913, stiff: 1 },
-  { id: "gbp", code: "GBP", n: "50", sym: "£", paper: "#f4f3f4", mid: "#7a5fa3", scan: "gbp50", asp: 1.896, stiff: 1 },
+  { id: "aurel", name: "Aurel", n: "100", sym: "A", paper: "#ede4cf", mid: "#1f3b52", scan: "aurel100", asp: 2.226, ours: 1 },
+  { id: "aurel", name: "Aurel", n: "5", sym: "A", paper: "#ede4cf", mid: "#1f4a2e", scan: "aurel5", asp: 2.226, ours: 1 },
+  { id: "aurel", name: "Aurel", n: "10", sym: "A", paper: "#ede4cf", mid: "#40305f", scan: "aurel10", asp: 2.226, ours: 1 },
+  { id: "aurel", name: "Aurel", n: "20", sym: "A", paper: "#ede4cf", mid: "#6e1f30", scan: "aurel20", asp: 2.226, ours: 1 },
+  { id: "aurel", name: "Aurel", n: "50", sym: "A", paper: "#ede4cf", mid: "#5e4010", scan: "aurel50", asp: 2.226, ours: 1 },
   { id: "cat", n: "8", sym: "福", paper: "#f2efe2", mid: "#b8201c", scan: "cat8", asp: 2.098 },
   { id: "cat", n: "88", sym: "福", paper: "#f2efe2", mid: "#b8201c", scan: "cat88", asp: 2.098 },
   { id: "cat", n: "168", sym: "福", paper: "#f2efe2", mid: "#b8201c", scan: "cat168", asp: 2.098 },
   { id: "cat", n: "888", sym: "福", paper: "#f2efe2", mid: "#b8201c", scan: "cat888", asp: 2.098 },
   { id: "cat", n: "8888", sym: "福", paper: "#f2efe2", mid: "#b8201c", scan: "cat8888", asp: 2.098 },
+  ...MY_NOTES,
 ].filter(d => Object.hasOwn(SCANS, d.scan));
 const ROWS = NOTES.length, AW = COLS * (SW + GUT * 2), AH = ROWS * (SH + GUT * 2);
 const RES = Math.min(.83, GPU.max / AH, GPU.max / AW);   // stored size of the artwork: about 80 MB of VRAM, and never more than this GPU can hold in one texture
@@ -148,10 +132,9 @@ const CPU2D = { willReadFrequently: true };   // draw on the CPU: GPU canvases s
 // The picture is used as it is, never cropped or covered.
 const scansReady = Promise.all(NOTES.flatMap((d, i) => !d.scan ? [] : ["front", "back"].map(async (side, k) => {
   const src = SCANS[d.scan][side]; if (!src) return;
-  const im = new Image(); im.src = src; await im.decode();
+  const im = new Image(); im.src = src; try { await im.decode(); } catch (e) { if (d.mine) return; throw e; }
   const c = atlas.getContext("2d"), x = k ? SW + GUT * 3 : GUT, y = i * (SH + GUT * 2) + GUT; c.imageSmoothingQuality = "high";
   c.drawImage(im, x - GUT, y - GUT, SW + GUT * 2, SH + GUT * 2); c.drawImage(im, x, y, SW, SH);
-  if (!SCANS[d.scan].back) { const X = SW + GUT * 3; c.save(); c.globalAlpha = .13; c.translate(X + SW, y); c.scale(-1, 1); c.filter = "blur(2px)"; c.drawImage(im, 0, 0, SW, SH); c.restore(); }      // dollars: copies must be one-sided, so the back is bare paper with the front shining through
 })));
 function canvas(w, h, f) { const e = document.createElement("canvas"); e.width = w; e.height = h; f(e.getContext("2d", CPU2D), w, h); return e; }
 const strapTop = (row) => canvas(1024, 464, (c) => {
@@ -383,7 +366,7 @@ function dealBundles() {
       const h = [NW / 2, BT / 2, NH / 2 * o.scale.z]; boxes.push({ x: a[0], y: a[1], z: a[2], h, r: Math.hypot(...h), u: [[1, 0, 0], [0, 1, 0], [0, 0, 1]].map(v => new THREE.Vector3(...v).applyQuaternion(o.quaternion).toArray()) }); }
     m.castShadow = m.receiveShadow = true; m.frustumCulled = false; scene.add(m); bundles.push(m); }
 }
-const SCENE_MONEY = { cat: ["cat", "jpy"] }, sceneMoney = () => (SCENE_MONEY[CFG.scene] || []).filter(k => NOTES.some(d => d.id === k)).join();      // a scene shows its own currencies, if we have them
+const SCENE_MONEY = { cat: ["cat"] }, sceneMoney = () => (SCENE_MONEY[CFG.scene] || []).filter(k => NOTES.some(d => d.id === k)).join();      // a scene shows its own currencies, if we have them
 // Re-deal everything from the current settings. Seeded, so the same settings give the same pile.
 function deal(settle) {
   rnd = mulberry32((SEED * 2654435761) | 0); const k = CFG.pile; PILE.h = 1.4 * k; PILE.rx = 4.2 * k ** .8; PILE.rz = 3.6 * k ** .6;      // a broad, round heap
@@ -519,7 +502,7 @@ addEventListener("keydown", e => {
   if (k === "escape") return showPanel(false);
   if (e.target.closest && e.target.closest("#panel")) return;          // let the controls have their keys
   if (k === "v" && !e.repeat) { CFG.eruptions = CFG.eruptions ? 0 : 1; changed(false); fillPanel(); }
-  if (k === "n" && !e.repeat) { const a = Object.keys(SCENES); setScene(a[(a.indexOf(CFG.scene) + 1) % a.length]); }
+  if (k === "n" && !e.repeat) { const a = sceneList(); setScene(a[(a.indexOf(CFG.scene) + 1) % a.length]); }
   if (k === "t" && !e.repeat) setMode(CFG.mode === "tornado" ? "rain" : "tornado");
   if (e.code === "Space") { paused = !paused; e.preventDefault(); }
   else if (k === "f" && !e.repeat) document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(() => {});
@@ -538,11 +521,12 @@ function changed(redeal) {
 function fillPanel() {
   const ui = document.getElementById("ui"); ui.dir = RTL.includes(langNow) ? "rtl" : "ltr"; ui.lang = langNow;
   for (const e of ui.querySelectorAll("[data-t]")) e.textContent = T(e.dataset.t); for (const e of ui.querySelectorAll("[data-label]")) e.setAttribute("aria-label", T(e.dataset.label));
-  document.getElementById("legal").hidden = NOTES.some(d => d.code && !d.ours);
+  document.getElementById("legal").hidden = MINE.length > 0;
   const pick = document.getElementById("lang"); pick.replaceChildren(...CHOICES.lang.map(k => { const o = document.createElement("option"); o.value = k; o.textContent = k === "auto" ? T("auto") : LANGS[k][0]; if (k !== "auto") o.lang = k; return o; })); pick.value = CFG.lang;
   pick.onchange = () => { CFG.lang = pick.value; useLang(CFG.lang); changed(false); fillPanel(); };
   for (const b of document.querySelectorAll("#mode button")) { b.setAttribute("aria-pressed", b.dataset.mode === CFG.mode); b.onclick = () => setMode(b.dataset.mode); }
-  document.getElementById("scenes").replaceChildren(...Object.keys(SCENES).map(k => { const b = document.createElement("button"); b.type = "button"; b.textContent = T(k); b.setAttribute("aria-pressed", k === CFG.scene); b.onclick = () => setScene(k); return b; }));
+  document.getElementById("scenes").replaceChildren(...sceneList().map(k => { const b = document.createElement("button"); b.type = "button"; b.textContent = T(k); b.setAttribute("aria-pressed", k === CFG.scene); b.onclick = () => setScene(k); return b; }));
+  fillOwn();
   const box = document.getElementById("controls"); box.textContent = "";
   for (const k in LIMITS) { const [lo, hi] = LIMITS[k];
     const l = document.createElement("label"), t = document.createElement("span"), v = document.createElement("output"), i = document.createElement("input");
@@ -553,17 +537,19 @@ function fillPanel() {
   const money = document.getElementById("money"); money.textContent = "";
   for (const d of PICKS) {
     const l = document.createElement("label"), i = document.createElement("input"), s = document.createElement("i"), n = document.createElement("span");
-    Object.assign(i, { type: "checkbox", checked: !CFG.off.includes(d.id), name: d.id }); if (d.ours && !d.sym) { s.className = "badge"; s.style.backgroundImage = `url(${SCANS.badge.front})`; } else { s.style.backgroundColor = d.mid; s.textContent = d.sym; } n.textContent = moneyName(d);
+    Object.assign(i, { type: "checkbox", checked: !CFG.off.includes(d.id), name: d.id }); s.style.backgroundColor = d.mid; s.textContent = d.sym; n.textContent = moneyName(d);
     i.onchange = () => { const boxes = [...money.querySelectorAll("input")], off = boxes.filter(o => !o.checked).map(o => o.name); if (off.length === boxes.length) { i.checked = true; return; } CFG.off = off; changed(true); };
     l.append(i, s, n); money.append(l);
   }
+  fillMine();
 }
 fillPanel();
+try { if (sessionStorage.getItem("moneypanel")) { sessionStorage.removeItem("moneypanel"); showPanel(true); document.getElementById("mine").scrollIntoView(); } } catch (e) { /* storage blocked */ }
 document.getElementById("reset").onclick = () => { Object.assign(CFG, DEFAULTS, { off: [], lang: CFG.lang }); fillPanel(); changed(true); };
 document.getElementById("done").onclick = () => showPanel(false); gear.onclick = () => showPanel(panel.hidden);
 addEventListener("pointermove", wake); for (const k of ["pointerdown", "keydown"]) addEventListener(k, () => { touchedAt = time; careFade(); }); careFade();
 
-scansReady.then(() => { atlasTex.needsUpdate = true; for (const k in strapMats) delete strapMats[k]; dealBundles(); frame3d(time); warmUp(); if (still) frame3d(time); window.__ready = true; });
+Promise.all([scansReady, OWN && loadOwn(OWN).catch(() => { OWN = ""; if (CFG.scene === "own") CFG.scene = "studio"; fillPanel(); })]).then(() => { atlasTex.needsUpdate = true; for (const k in strapMats) delete strapMats[k]; dealBundles(); frame3d(time); warmUp(); if (still) frame3d(time); window.__ready = true; });
 
 if (Q.has("debug")) {
 window.__atlas = { front: atlas, back: atlas };

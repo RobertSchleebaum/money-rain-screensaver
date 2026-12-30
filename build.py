@@ -10,8 +10,8 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 VERSION = (HERE / "VERSION").read_text().strip()
-OURS = ("cat", "world")      # only our own artwork; pictures of real banknotes do not belong in this project
-SCRIPTS = ("three.min.js", "scans.js", "lang.js", "coins.js", "cashbomb.js", "tornado.js", "scenes.js")
+OURS = ("aurel", "cat")      # only our own artwork; pictures of real banknotes do not belong in this project
+SCRIPTS = ("three.min.js", "scans.js", "lang.js", "mymoney.js", "mybackground.js", "coins.js", "cashbomb.js", "tornado.js", "scenes.js")
 STAMP = (2026, 12, 28, 0, 0, 0)      # fixed file dates in the zip, so the same sources always give the same zip
 
 
@@ -19,7 +19,7 @@ def scans(folders):
     out = {}
     for f in sorted(p for d in folders for p in (HERE / "notes" / d).iterdir() if p.suffix in (".jpg", ".png")):
         n, _, side = f.stem.partition("-")
-        key = "badge" if f.stem == "badge" else f.parent.name + n
+        key = f.parent.name + n
         kind = "png" if f.suffix == ".png" else "jpeg"
         out.setdefault(key, {})[side or "front"] = f"data:image/{kind};base64," + base64.b64encode(f.read_bytes()).decode()
     return "window.SCANS = " + json.dumps(out) + ";\n", len(out)

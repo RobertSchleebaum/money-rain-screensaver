@@ -10,8 +10,10 @@ Money Rain is a page you open. It does not start by itself when the computer is 
 
 ## What's in it
 
-- **15 currencies**, all original artwork with a gold cat badge: US, Canadian and Australian dollar, euro, pound, yen, yuan, franc, rupee, won, real, peso, rand, krona, and lucky cat money
+- **Our own money to try it out:** the Aurel notes, with five invented people and places, and lucky cat money
+- **Add your own currency:** put in pictures of your country's money in Settings; they stay on your computer
 - **8 backgrounds**, all made in code: studio, lucky cat, northern lights, sunset, outer space, deep sea, city at night, cherry blossom
+- **Your own background:** choose a picture of yours in Settings; it stays on your computer
 - **20 languages**, chosen automatically or in Settings: English, Deutsch, Français, Español, Português, Italiano, Nederlands, Polski, Svenska, Türkçe, Русский, Українська, 简体中文, 繁體中文, 日本語, 한국어, हिन्दी, العربية, Bahasa Indonesia, Tiếng Việt
 - **Rain or tornado**, coins with real physics, coin bombs to throw, and a volcano if you want one
 - **Screen care** for OLED screens: the view wanders and dims when nobody is there
@@ -31,9 +33,33 @@ Money Rain is a page you open. It does not start by itself when the computer is 
 
 If your system is set to reduce motion, Money Rain shows a still picture.
 
+## Add your own background
+
+Press **S** for Settings and click **Add your own background** under the backgrounds. Choose a JPG or PNG, best 1920 × 1080 pixels or larger. It is shown above the money pile, so you mostly see the middle of the picture; wide pictures fit best. It is made smaller and saved in this browser only; **Remove** deletes it.
+
+## Add your own currency
+
+Money Rain comes only with invented money. Pictures of real banknotes are not included, and you do not need to send yours to anyone.
+
+1. Get a picture of the front and, if you can, the back of a note. Many central banks show specimen pictures of their notes.
+2. Press **S** for Settings and scroll down to **My currencies**.
+3. Type the currency name and the value, choose the pictures and press **Add**.
+
+| Picture | |
+|---|---|
+| Size | about 1200 pixels wide; at least 200 |
+| Shape | 1.2 to 3.4 times as wide as it is high; upright notes are turned for you |
+| Type | JPG or PNG |
+| Edges | only the note, with nothing around it |
+| Back | optional; without it the front is on both sides |
+
+You can add up to 24 notes, or fewer if your browser runs out of space. The pictures are made smaller and saved in this browser only. Another browser or computer does not have them, and clearing the browser's data removes them.
+
+**The rules are different in every country.** Before you use a picture of real money, check what your central bank allows. Some ask for the word SPECIMEN, a low resolution, or that portraits are not bent; for that, tick **Keep the note flat**. Do not print the pictures or pass them on.
+
 ## Is this real money?
 
-No. Every note is our own invention: a gold cat badge instead of portraits and emblems, values that no real note has, and "NOT LEGAL TENDER" on both sides. No banknote was scanned, traced or copied, and no central bank has anything to do with this project.
+No. Every note that comes with Money Rain is our own invention: invented banks, people and places, with "NOT LEGAL TENDER" on both sides. No banknote was scanned, traced or copied, and no central bank has anything to do with this project.
 
 ## Check your download
 

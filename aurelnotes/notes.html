@@ -1,0 +1,3 @@
+<!doctype html><meta charset="utf-8"><title>Aurel notes</title><script src="portrait.js"></script><script src="notes.js"></script><script>
+const small = e => { const s = document.createElement("canvas"); s.width = 1200; s.height = 539; const c = s.getContext("2d"); c.imageSmoothingQuality = "high"; c.drawImage(e, 0, 0, 1200, 539); return s.toDataURL("image/jpeg", .86); };
+window.make = i => ["front", "back"].map((s, k) => small(draw(k ? back : front, SET[i])));</script>

@@ -12,6 +12,7 @@ const SCENES = {
   ocean: { back: 0x06303e, fog: 0x06303e, haze: .026, floor: 0x123038, rim: 0x60d8f0, light: 0xe0f4e0, build: () => buildSky("ocean") },
   city: { back: 0x10101c, fog: 0x10101c, haze: .026, floor: 0x181820, rim: 0xff80c0, build: () => buildSky("city") },
   blossom: { back: 0x6a4250, fog: 0x6a4250, haze: .020, floor: 0x3c2a30, rim: 0xffc0d8, light: 0xffe4d0, build: () => buildSky("blossom") },
+  own: { back: 0x030403, fog: 0x050705, haze: .022, floor: 0x1c2417, build: () => buildOwn() },      // the user's own picture, see mybackground.js; its colours are set there
 };
 // ---- skies ---- a = angle round the camera (0 = straight ahead), h = height above the horizon (about 0 to .35 is in view). Each ends in the fog colour at h = 0, so floor and sky meet without a seam.
 const SKY = {
@@ -55,7 +56,7 @@ function buildSky(kind) {
       void main() { vec3 d = normalize(vD); float h = d.y + uDip; gl_FragColor = vec4(h < 0. ? uFog : max(vec3(0.), sky(d, atan(d.x, -d.z), h)), 1.); }` }));
   m.frustumCulled = false; m.renderOrder = -1; const g = new THREE.Group(); g.add(m); return g;
 }
-const built = {};
+const built = {}, sceneList = () => Object.keys(SCENES).filter(k => k !== "own" || OWN), openSky = k => !!SKY[k] || k === "own";
 let sceneNow = "";
 
 // ---- the lucky cat: a smooth blend of rounded shapes, turned into one skin ("surface nets") ----
@@ -111,8 +112,8 @@ function buildLuckyCat() {
 }
 
 function runScene(t) {
-  const want = SCENES[CFG.scene] ? CFG.scene : "studio", d = SCENES[want];
-  if (want !== sceneNow) { if (built[sceneNow]) built[sceneNow].visible = false; sceneNow = want; uEdge.value = SKY[want] ? 1 : 0; floorMat.transparent = !!SKY[want]; floorMat.needsUpdate = true; if (d.build && !built[want]) scene.add(built[want] = d.build()); if (built[want]) built[want].visible = true;
+  const want = sceneList().includes(CFG.scene) ? CFG.scene : "studio", d = SCENES[want];
+  if (want !== sceneNow) { if (built[sceneNow]) built[sceneNow].visible = false; sceneNow = want; for (const k in built) built[k].visible = false; uEdge.value = openSky(want) ? 1 : 0; floorMat.transparent = openSky(want); floorMat.needsUpdate = true; if (d.build && !built[want]) scene.add(built[want] = d.build()); if (built[want]) built[want].visible = true;
     scene.background.setHex(d.back); scene.fog.color.setHex(d.fog); scene.fog.density = d.haze; floorMat.color.setHex(d.floor || 0x1c2417); key.color.setHex(d.light || 0xffdca6); rim.color.setHex(d.rim || 0x7fb0c8); strapS.color.setHex(d.strap || 0xffffff); strapE.color.setHex(d.strap || 0xffffff); const c = d.cat || [0, 0, 0]; U.uCat.value.set(c[0], c[1], c[2]); }
   uDip.value = camera.position.y / (Math.hypot(camera.position.x, camera.position.z) + 19);
   const g = built[want]; if (g && g.userData.run) g.userData.run(t);
