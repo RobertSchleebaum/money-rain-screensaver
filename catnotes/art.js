@@ -9,7 +9,6 @@ window.makeCatNotes = function (world) {
     { n: "168", han: "壹佰陆拾捌福", word: "ONE HUNDRED SIXTY-EIGHT LUCKS", ink: "#3b1757", a: "#8b4bb8", b: "#e0709c", c: "#4a6fd0", paper: "#f4ecf5", yaw: -.44, back: .3 },
     { n: "888", han: "捌佰捌拾捌福", word: "EIGHT HUNDRED EIGHTY-EIGHT LUCKS", ink: "#5a0f16", a: "#cc3040", b: "#f08a3a", c: "#c24a8e", paper: "#faeee6", yaw: -.26, back: -.6 },
     { n: "8888", han: "捌仟捌佰捌拾捌福", word: "EIGHT THOUSAND EIGHT HUNDRED EIGHTY-EIGHT LUCKS", ink: "#4a2c06", a: "#c98a16", b: "#e4583a", c: "#4c9a80", paper: "#f9f2dc", yaw: -.05, back: .7 },
-    { n: "88888", lux: 1, han: "捌万捌仟捌佰捌拾捌福", word: "GOLD EDITION · EIGHTY-EIGHT THOUSAND LUCKS", ink: "#4a1206", a: "#a86a08", b: "#c4161c", c: "#8a4b06", paper: "#f6d77c", yaw: -.22, back: -.4 },
   ];
   const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)), mix = (p, q, t) => { const a = rgb(p), b = rgb(q); return `rgb(${a.map((v, i) => Math.round(v + (b[i] - v) * t)).join()})`; };
   const cv = (w, h) => { const e = document.createElement("canvas"); e.width = w; e.height = h; return [e, e.getContext("2d", { willReadFrequently: true })]; };

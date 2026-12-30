@@ -70,7 +70,7 @@ const SEED = num("seed", Date.now() & 0xffff);
 const FALLING = Math.max(20, Math.min(4000, num("count", 700)));
 const FROZEN = Q.has("t");
 const LIMITS = { pile: [.4, 1.8], falling: [.2, 2.5], gold: [0, 2.5], eruptions: [0, 2.5], bits: [0, 2], speed: [.3, 2], bright: [.4, 1.6], care: [0, 1], blur: [0, 1], dist: [.6, 1.5] };
-const CHOICES = { mode: ["rain", "tornado"], scene: ["studio", "cat", "deluxe", "aurora", "sunset", "space", "ocean", "city", "blossom"], lang: ["auto", ...Object.keys(LANGS)] };
+const CHOICES = { mode: ["rain", "tornado"], scene: ["studio", "cat", "aurora", "sunset", "space", "ocean", "city", "blossom"], lang: ["auto", ...Object.keys(LANGS)] };
 const DEFAULTS = { lang: "auto", mode: "rain", scene: "studio", pile: 1, falling: 1, gold: 1, eruptions: 0, care: 1, blur: .2, dist: 1, bits: 1, speed: 1, bright: 1, off: [] };
 // Saved settings are not trusted: only known keys, of the right kind and within the slider's range, are taken over.
 function tidy(raw) { const o = raw && typeof raw === "object" ? raw : {}, c = { ...DEFAULTS, off: [] };
@@ -94,7 +94,7 @@ const TAU = Math.PI * 2;
 // ===================================================================== 1. BANKNOTE ARTWORK
 // The pictures of the notes are packed in by build.py; catnotes/ draws them.
 const SW = 1024, SH = 464, GUT = 16, COLS = 2;
-// Only notes whose picture build.py packed exist; the published page has only our own artwork (ours, cat, lux).
+// Only notes whose picture build.py packed exist; the published page has only our own artwork (ours, cat).
 const NOTES = [
   { id: "w-usd", code: "USD", n: "88", sym: "$", paper: "#f2efe2", mid: "#2f8f86", scan: "worldusd", asp: 2.098, ours: 1 },
   { id: "w-eur", code: "EUR", n: "58", sym: "", paper: "#f2efe2", mid: "#e0a020", scan: "worldeur", asp: 2.098, ours: 1 },
@@ -130,12 +130,11 @@ const NOTES = [
   { id: "cat", n: "168", sym: "福", paper: "#f2efe2", mid: "#b8201c", scan: "cat168", asp: 2.098 },
   { id: "cat", n: "888", sym: "福", paper: "#f2efe2", mid: "#b8201c", scan: "cat888", asp: 2.098 },
   { id: "cat", n: "8888", sym: "福", paper: "#f2efe2", mid: "#b8201c", scan: "cat8888", asp: 2.098 },
-  { id: "lux", n: "88888", sym: "福", paper: "#d9a437", mid: "#d9a437", scan: "cat88888", asp: 2.098 },
 ].filter(d => Object.hasOwn(SCANS, d.scan));
 const ROWS = NOTES.length, AW = COLS * (SW + GUT * 2), AH = ROWS * (SH + GUT * 2);
 const RES = Math.min(.83, GPU.max / AH, GPU.max / AW);   // stored size of the artwork: about 80 MB of VRAM, and never more than this GPU can hold in one texture
 const KINDS = NOTES.filter((d, i) => NOTES.findIndex(e => e.id === d.id) === i);   // one per currency
-const PICKS = KINDS.filter(d => d.id !== "lux"); CFG.off = CFG.off.filter(k => PICKS.some(d => d.id === k)); if (CFG.off.length >= PICKS.length) CFG.off = [];
+const PICKS = KINDS; CFG.off = CFG.off.filter(k => PICKS.some(d => d.id === k)); if (CFG.off.length >= PICKS.length) CFG.off = [];
 const SERIF = "'Liberation Serif', 'Times New Roman', Georgia, 'Noto Serif CJK JP', 'Noto Serif Devanagari', 'Noto Naskh Arabic', serif";
 
 function caps(c, text, x, y, size, color, align, spacing) {
@@ -320,13 +319,13 @@ function dealNotes() {
   for (let i = 0; i < fall; i++) { const [a, sx, sz] = spotOn(.12 + rnd() * .08, .35, .5); noteList.push([a, [sx, sz, rnd(), 62 + rnd() * 25], [rnd(), rnd(), row(), (rnd() - .4) * .5]]); }
 }
 const noteMat = patch(new THREE.MeshStandardMaterial({ map: atlasTex, roughness: .72, metalness: 0, side: THREE.DoubleSide, envMapIntensity: .55 }), "note",
-  NOTE_MOTION + "\nvarying vec2 vF, vB; varying vec3 vW; varying float vLux;", "noteAt(position, mPos, mNrm);", (s) => {
+  NOTE_MOTION + "\nvarying vec2 vF, vB; varying vec3 vW;", "noteAt(position, mPos, mNrm);", (s) => {
     s.vertexShader = s.vertexShader.replace("#include <begin_vertex>", "vec3 transformed = mPos;").replace("#include <project_vertex>", `#include <project_vertex>
-      vW = mPos; vLux = step(${(NOTES.findIndex(d => d.id === "lux") - .5).toFixed(1)}, iC.z); vec2 cell = vec2(${(SW / AW).toFixed(6)}, ${(SH / AH).toFixed(6)}); float y0 = 1. - (iC.z * ${(SH + GUT * 2).toFixed(1)} + ${(GUT + SH).toFixed(1)}) / ${AH.toFixed(1)};
+      vW = mPos; vec2 cell = vec2(${(SW / AW).toFixed(6)}, ${(SH / AH).toFixed(6)}); float y0 = 1. - (iC.z * ${(SH + GUT * 2).toFixed(1)} + ${(GUT + SH).toFixed(1)}) / ${AH.toFixed(1)};
       vF = vec2(${(GUT / AW).toFixed(6)}, y0) + uv * cell; vB = vec2(${((SW + GUT * 3) / AW).toFixed(6)}, y0) + vec2(1. - uv.x, uv.y) * cell;`);
-    s.fragmentShader = "varying vec2 vF, vB; varying vec3 vW; varying float vLux; uniform vec3 uKey;\n" + s.fragmentShader
-      .replace("#include <map_fragment>", "vec4 fTex = texture2D(map, vF), bTex = texture2D(map, vB); diffuseColor.rgb *= pow((gl_FrontFacing ? fTex : bTex).rgb, vec3(1.35)); diffuseColor.rgb *= 1. + vLux * vec3(.75, .85, .55);")
-      .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\n roughnessFactor = mix(roughnessFactor, .30, vLux);").replace("#include <metalnessmap_fragment>", "#include <metalnessmap_fragment>\n metalnessFactor = mix(metalnessFactor, .62, vLux);").replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\n totalEmissiveRadiance += vLux * diffuseColor.rgb * vec3(.105, .115, .085);")
+    s.fragmentShader = "varying vec2 vF, vB; varying vec3 vW; uniform vec3 uKey;\n" + s.fragmentShader
+      .replace("#include <map_fragment>", "vec4 fTex = texture2D(map, vF), bTex = texture2D(map, vB); diffuseColor.rgb *= pow((gl_FrontFacing ? fTex : bTex).rgb, vec3(1.35));")
+      
       .replace("#include <lights_fragment_end>", `#include <lights_fragment_end>
         { vec3 L = normalize((viewMatrix * vec4(uKey, 1.)).xyz + vViewPosition);          // light glowing through the sheet
           float through = max(dot(-normal, L), 0.) * smoothstep(.5, 2.5, vW.y);
@@ -344,7 +343,7 @@ const sim = CoinSim(CR, .034, { ground: coinFloor, slope, boxes });
 let coinRush = 1, coinGeo = null, dropped = [], dropIn = 0, fallers = 0;
 function dealCoins(settle) {
   rnd = mulberry32((SEED * 48271 + 3) | 0); sim.clear(); dropped = []; dropIn = 0;
-  for (let c = 0; c < Math.round(15 * CFG.gold * CFG.pile * (CFG.scene === "deluxe" ? 1.7 : 1)); c++) { const [a] = spotOn(0, 0, .15), n = 8 + rnd() * 26;
+  for (let c = 0; c < Math.round(15 * CFG.gold * CFG.pile); c++) { const [a] = spotOn(0, 0, .15), n = 8 + rnd() * 26;
     for (let i = 0; i < n; i++) { const r = .08 + .5 * Math.sqrt(rnd()), t = rnd() * TAU, x = a[0] + r * Math.cos(t), z = a[2] + r * Math.sin(t); sim.add(x, coinFloor(x, z) + .05 + i * .035, z, [0, 1, 0], [0, 0, 0]); } }
   fallers = Math.round(90 * CFG.gold);
   const until = performance.now() + settle; for (let i = 0; i < 400 && performance.now() < until; i++) sim.step();   // the rest settles on screen
@@ -363,7 +362,7 @@ function dropCoin() {                                      // new coins first, t
   if (dropped.length < fallers) dropped.push(sim.add(...at)); else { const c = dropped.shift(); sim.place(c, ...at); dropped.push(c); }
 }
 function runCoins(dt) {
-  dropIn -= dt * coinRush * (CFG.scene === "deluxe" ? 1.6 : 1); if (fallers && dropIn <= 0) { dropIn += 31 / fallers * (.4 + 1.2 * Math.random()); dropCoin(); const next = Math.min(6, Math.ceil(fallers * .07)); if (dropped.length > fallers - next) for (const c of dropped.slice(0, next)) if (!c.sink) sim.bury(c); }
+  dropIn -= dt * coinRush; if (fallers && dropIn <= 0) { dropIn += 31 / fallers * (.4 + 1.2 * Math.random()); dropCoin(); const next = Math.min(6, Math.ceil(fallers * .07)); if (dropped.length > fallers - next) for (const c of dropped.slice(0, next)) if (!c.sink) sim.bury(c); }
   sim.advance(dt); if (sim.takeMoved()) showCoins();
 }
 const coinMat = patch(new THREE.MeshStandardMaterial({ color: 0xffbe4a, metalness: 1, roughness: .26, bumpMap: tex(coinBump), bumpScale: 1.6, side: THREE.DoubleSide, envMapIntensity: 1.25 }), "coin", COIN_MOTION, "coinAt(position, normal, mPos, mNrm);");
@@ -384,13 +383,13 @@ function dealBundles() {
       const h = [NW / 2, BT / 2, NH / 2 * o.scale.z]; boxes.push({ x: a[0], y: a[1], z: a[2], h, r: Math.hypot(...h), u: [[1, 0, 0], [0, 1, 0], [0, 0, 1]].map(v => new THREE.Vector3(...v).applyQuaternion(o.quaternion).toArray()) }); }
     m.castShadow = m.receiveShadow = true; m.frustumCulled = false; scene.add(m); bundles.push(m); }
 }
-const SCENE_MONEY = { cat: ["cat", "jpy"], deluxe: ["cat", "lux"] }, sceneMoney = () => (SCENE_MONEY[CFG.scene] || []).filter(k => NOTES.some(d => d.id === k)).join();      // a scene shows its own currencies, if we have them
+const SCENE_MONEY = { cat: ["cat", "jpy"] }, sceneMoney = () => (SCENE_MONEY[CFG.scene] || []).filter(k => NOTES.some(d => d.id === k)).join();      // a scene shows its own currencies, if we have them
 // Re-deal everything from the current settings. Seeded, so the same settings give the same pile.
 function deal(settle) {
   rnd = mulberry32((SEED * 2654435761) | 0); const k = CFG.pile; PILE.h = 1.4 * k; PILE.rx = 4.2 * k ** .8; PILE.rz = 3.6 * k ** .6;      // a broad, round heap
   PILE.drop = PILE.crater = U.uCrater.value = 0; U.uPile.value.set(PILE.rx, PILE.rz, PILE.h, 0);
   const only = sceneMoney();
-  enabled = KINDS.filter(d => only ? only.includes(d.id) : d.id !== "lux" && !CFG.off.includes(d.id)).map(d => NOTES.flatMap((e, i) => e.id === d.id ? [i] : [])); if (!enabled.length) enabled = [[0]];
+  enabled = KINDS.filter(d => only ? only.includes(d.id) : !CFG.off.includes(d.id)).map(d => NOTES.flatMap((e, i) => e.id === d.id ? [i] : [])); if (!enabled.length) enabled = [[0]];
   enabled = enabled.flatMap(k => NOTES[k[0]].stiff ? [k] : only && NOTES[k[0]].id === "cat" ? Array(8).fill(k) : [k, k]);      // pounds have to stay flat and move less, so they come up half as often
   shapeGround(); dealNotes(); dealBundles(); dealCoins(settle);
   if (notes.geometry !== noteBase) notes.geometry.dispose(); notes.geometry = instanced(noteBase, noteList);

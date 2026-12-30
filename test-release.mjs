@@ -13,7 +13,7 @@ async function open(query = "", { locale = "en-US", saved, w = 1280, h = 720, in
 await Promise.all([
 (async () => {
 { const p = await open("?seed=7&t=60"); const scenes = await p.evaluate("CHOICES.scene"), kinds = await p.evaluate("PICKS.map(d => d.id)");
-  check("only our own notes", await p.evaluate("NOTES.every(d => d.ours || d.id === 'cat' || d.id === 'lux') && Object.keys(SCANS).every(k => /^(world|cat|badge)/.test(k))"), kinds.length + " currencies");
+  check("only our own notes", await p.evaluate("NOTES.every(d => d.ours || d.id === 'cat') && Object.keys(SCANS).every(k => /^(world|cat|badge)/.test(k))"), kinds.length + " currencies");
   check("every background has a name and exists", await p.evaluate("CHOICES.scene.length === Object.keys(SCENES).length && CHOICES.scene.every(k => SCENES[k] && WORDS.includes(k))"), scenes.length);
   for (const s of scenes) { await p.evaluate(s => { setScene(s); return new Promise(r => setTimeout(r, 250)); }, s); await p.evaluate("frame3d(60)"); const e = await p.all(); check("background " + s, !e.length, e[0] || ""); if (shots) await p.screenshot({ path: `${shots}/scene-${s}.png` }); }
   check("no network requests", !p.net.length, p.net[0] || ""); await p.context().close(); }
@@ -39,7 +39,7 @@ for (const [n, saved] of [["damaged", "{{{"], ["null", "null"], ["a list", "[1,2
 })(),
 (async () => {
 { const p = await open("?seed=7"); const key = (key, code) => p.evaluate(([key, code]) => { dispatchEvent(new KeyboardEvent("keydown", { key, code, bubbles: true })); dispatchEvent(new KeyboardEvent("keyup", { key, code, bubbles: true })); }, [key, code]).catch(e => check("key " + key, false, e.message));
-  await p.evaluate("document.body.focus()"); await p.keyboard.press("n"); check("N: next background", await p.evaluate("CFG.scene") === "cat"); await p.evaluate(() => document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "т", code: "KeyN", bubbles: true }))); check("shortcuts on a Russian keyboard", await p.evaluate("CFG.scene") === "deluxe"); await p.keyboard.press("Control+n").catch(() => { }); check("Ctrl+N is left to the browser", await p.evaluate("CFG.scene") === "deluxe");
+  await p.evaluate("document.body.focus()"); await p.keyboard.press("n"); check("N: next background", await p.evaluate("CFG.scene") === "cat"); await p.evaluate(() => document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "т", code: "KeyN", bubbles: true }))); check("shortcuts on a Russian keyboard", await p.evaluate("CFG.scene") === "aurora"); await p.keyboard.press("Control+n").catch(() => { }); check("Ctrl+N is left to the browser", await p.evaluate("CFG.scene") === "aurora");
   await p.keyboard.press("t"); await p.waitForTimeout(1500); check("T: tornado", await p.evaluate("CFG.mode") === "tornado"); await p.keyboard.press("t"); await p.keyboard.press("v"); await p.keyboard.press("b"); await p.mouse.click(640, 500); await p.waitForTimeout(3000); await p.keyboard.press("s"); await p.click("#reset"); await p.click("#done"); const e = await p.all(); check("everything pressed, no errors", !e.length, e[0] || ""); await p.context().close(); }
 })(),
 (async () => {
